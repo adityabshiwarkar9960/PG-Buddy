@@ -468,8 +468,8 @@ app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get("PG_BUDDY_SECRET", "pgbuddy-dev-secret")
 app.config["UPLOAD_FOLDER"] = str(UPLOAD_FOLDER)
 app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
-app.config["MONGO_URI"] = os.environ.get("MONGO_URI", "mongodb://localhost:27017/pgbuddy")
-app.config["MONGO_DB_NAME"] = os.environ.get("MONGO_DB_NAME", "pgbuddy")
+app.config["MONGO_URI"] = os.environ.get("MONGO_URI", "").strip() or "mongodb://localhost:27017/pgbuddy"
+app.config["MONGO_DB_NAME"] = os.environ.get("MONGO_DB_NAME", "").strip() or "pgbuddy"
 
 _mongo_clients: dict[str, MongoClient] = {}
 
