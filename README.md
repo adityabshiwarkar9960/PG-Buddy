@@ -3,7 +3,7 @@ This folder contains a full Python conversion of the original PG Buddy web proje
 
 #Features :
 - Framework: Flask
-- Database: SQLite (pgbuddy.db)
+- Database: MongoDB Atlas (`pgbuddy`) via PyMongo
 - Auth: Session-based login with hashed passwords
 - Storage: Database-backed users, PGs, enrollments, owner messages, complaints
 - Assets: CSS and image assets copied into static/ 
@@ -58,4 +58,5 @@ pip install -r requirements.txt
 
 1. Default PG listings are auto-seeded on first run.
 2. Uploaded images are saved in static/uploads/.
-3. To reset all app data, stop server and delete pgbuddy.db.
+3. To reset all user data, use the `/reset-local-data` page or drop the `pgbuddy` collections in MongoDB.
+4. Set `MONGO_URI` and `MONGO_DB_NAME` in `.env` (defaults to `mongodb://localhost:27017/pgbuddy`).

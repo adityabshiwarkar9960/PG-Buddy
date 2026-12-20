@@ -13,3 +13,4 @@ services:
         value: "info"
     envSecrets:
       - key: PG_BUDDY_SECRET
+      - key: MONGO_URI

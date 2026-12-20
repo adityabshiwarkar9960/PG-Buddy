@@ -1,20 +1,23 @@
-from __future__ import annotations    
+from __future__ import annotations
 import json
 import os
-import sqlite3
+import re
 import uuid
 from datetime import datetime
 from functools import wraps
 from pathlib import Path
 from typing import Any
 
+from dotenv import load_dotenv
 from flask import Flask, abort, flash, g, jsonify, redirect, render_template, request, session, url_for
+from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
+from pymongo import ASCENDING, DESCENDING, MongoClient, ReturnDocument
+from pymongo.database import Database
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
-from itsdangerous import URLSafeTimedSerializer, SignatureExpired, BadSignature
 
 BASE_DIR = Path(__file__).resolve().parent
-DATABASE_PATH = BASE_DIR / "pgbuddy.db"
+load_dotenv(BASE_DIR / ".env")
 UPLOAD_FOLDER = BASE_DIR / "static" / "uploads"
 MAX_IMAGE_SIZE_BYTES = 600 * 1024
 MAX_IMAGE_COUNT = 4
@@ -465,6 +468,49 @@ app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get("PG_BUDDY_SECRET", "pgbuddy-dev-secret")
 app.config["UPLOAD_FOLDER"] = str(UPLOAD_FOLDER)
 app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
+app.config["MONGO_URI"] = os.environ.get("MONGO_URI", "mongodb://localhost:27017/pgbuddy")
+app.config["MONGO_DB_NAME"] = os.environ.get("MONGO_DB_NAME", "pgbuddy")
+
+_mongo_clients: dict[str, MongoClient] = {}
+
+
+def get_mongo_client() -> MongoClient:
+    uri = app.config.get("MONGO_URI", "mongodb://localhost:27017/pgbuddy")
+    client = _mongo_clients.get(uri)
+    if client is None:
+        client = MongoClient(uri, serverSelectionTimeoutMS=5000)
+        _mongo_clients[uri] = client
+    return client
+
+
+def get_db() -> Database:
+    if "db" not in g:
+        client = get_mongo_client()
+        db_name = (app.config.get("MONGO_DB_NAME") or "").strip()
+        if db_name:
+            g.db = client[db_name]
+        else:
+            try:
+                g.db = client.get_default_database()
+            except Exception:
+                g.db = client["pgbuddy"]
+    return g.db
+
+
+def get_next_sequence(db: Database, name: str) -> int:
+    doc = db.counters.find_one_and_update(
+        {"_id": name},
+        {"$inc": {"seq": 1}},
+        upsert=True,
+        return_document=ReturnDocument.AFTER,
+    )
+    return int(doc["seq"])
+
+
+def clean_doc(doc: dict[str, Any] | None) -> dict[str, Any] | None:
+    if doc is None:
+        return None
+    return {key: value for key, value in doc.items() if key != "_id"}
 
 
 @app.template_filter("inr")
@@ -503,205 +549,55 @@ def send_reset_email(to_email: str, reset_url: str) -> None:
     print("----------------------------------\n")
 
 
-def get_db() -> sqlite3.Connection:
-    if "db" not in g:
-        conn = sqlite3.connect(DATABASE_PATH)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA foreign_keys = ON")
-        g.db = conn
-    return g.db
-
-
-@app.teardown_appcontext
-def close_db(_error: BaseException | None) -> None:
-    db = g.pop("db", None)
-    if db is not None:
-        db.close()
-
-
-def ensure_enrollment_security_columns(db: sqlite3.Connection) -> None:
-    columns = {row["name"] for row in db.execute("PRAGMA table_info(enrollments)").fetchall()}
-
-    if "college_id" not in columns:
-        db.execute("ALTER TABLE enrollments ADD COLUMN college_id TEXT NOT NULL DEFAULT ''")
-    if "college_id_image" not in columns:
-        db.execute("ALTER TABLE enrollments ADD COLUMN college_id_image TEXT NOT NULL DEFAULT ''")
-
-
-def ensure_complaints_columns(db: sqlite3.Connection) -> None:
-    columns = {row["name"] for row in db.execute("PRAGMA table_info(complaints)").fetchall()}
-
-    if "pg_id" not in columns:
-        db.execute("ALTER TABLE complaints ADD COLUMN pg_id INTEGER")
-    if "status" not in columns:
-        db.execute("ALTER TABLE complaints ADD COLUMN status TEXT NOT NULL DEFAULT 'Pending'")
-    if "owner_note" not in columns:
-        db.execute("ALTER TABLE complaints ADD COLUMN owner_note TEXT NOT NULL DEFAULT ''")
-    if "updated_at" not in columns:
-        db.execute("ALTER TABLE complaints ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''")
-
-
-def ensure_users_notification_columns(db: sqlite3.Connection) -> None:
-    columns = {row["name"] for row in db.execute("PRAGMA table_info(users)").fetchall()}
-
-    if "student_notifications_seen_at" not in columns:
-        db.execute("ALTER TABLE users ADD COLUMN student_notifications_seen_at TEXT NOT NULL DEFAULT ''")
-
-
-def ensure_enrollment_requests_table(db: sqlite3.Connection) -> None:
-    """Ensure enrollment_requests table exists."""
-    db.execute("""
-        CREATE TABLE IF NOT EXISTS enrollment_requests (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            pg_id INTEGER NOT NULL,
-            student_id INTEGER NOT NULL,
-            student_name TEXT NOT NULL,
-            contact TEXT NOT NULL,
-            email TEXT NOT NULL,
-            college TEXT NOT NULL,
-            college_id TEXT NOT NULL,
-            college_id_image TEXT NOT NULL,
-            address TEXT NOT NULL,
-            parents_name TEXT NOT NULL,
-            parents_contact TEXT NOT NULL,
-            status TEXT NOT NULL DEFAULT 'Pending',
-            requested_at TEXT NOT NULL,
-            responded_at TEXT,
-            owner_note TEXT DEFAULT '',
-            FOREIGN KEY (pg_id) REFERENCES pgs(id) ON DELETE CASCADE,
-            FOREIGN KEY (student_id) REFERENCES users(id) ON DELETE CASCADE
-        )
-    """)
-
-
 def init_db() -> None:
     db = get_db()
-    db.executescript(
-        """
-        CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            role TEXT NOT NULL CHECK(role IN ('Student', 'Owner', 'Business')),
-            name TEXT NOT NULL,
-            email TEXT NOT NULL UNIQUE,
-            password_hash TEXT NOT NULL,
-            gender TEXT,
-            extra TEXT,
-            contact TEXT,
-            created_at TEXT NOT NULL
-        );
-
-        CREATE TABLE IF NOT EXISTS pgs (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            owner_id INTEGER,
-            name TEXT NOT NULL,
-            area TEXT NOT NULL,
-            city TEXT NOT NULL,
-            rent INTEGER NOT NULL,
-            facilities TEXT,
-            gender TEXT NOT NULL,
-            vacant_seats INTEGER NOT NULL DEFAULT 0,
-            warden_contact TEXT,
-            owner_contact TEXT,
-            lat REAL,
-            lng REAL,
-            image_urls TEXT NOT NULL DEFAULT '[]',
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL,
-            FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE SET NULL
-        );
-
-        CREATE TABLE IF NOT EXISTS enrollments (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            pg_id INTEGER NOT NULL,
-            student_id INTEGER NOT NULL,
-            student_name TEXT NOT NULL,
-            contact TEXT NOT NULL,
-            email TEXT NOT NULL,
-            college TEXT NOT NULL,
-            college_id TEXT NOT NULL,
-            college_id_image TEXT NOT NULL,
-            address TEXT NOT NULL,
-            parents_name TEXT NOT NULL,
-            parents_contact TEXT NOT NULL,
-            nearby_hospital_name TEXT DEFAULT '',
-            nearby_hospital_contact TEXT DEFAULT '',
-            enrolled_at TEXT NOT NULL,
-            active INTEGER NOT NULL DEFAULT 1,
-            FOREIGN KEY (pg_id) REFERENCES pgs(id) ON DELETE CASCADE,
-            FOREIGN KEY (student_id) REFERENCES users(id) ON DELETE CASCADE
-        );
-
-        CREATE TABLE IF NOT EXISTS owner_messages (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            enrollment_id INTEGER NOT NULL,
-            owner_id INTEGER NOT NULL,
-            text TEXT NOT NULL,
-            sent_at TEXT NOT NULL,
-            FOREIGN KEY (enrollment_id) REFERENCES enrollments(id) ON DELETE CASCADE,
-            FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
-        );
-
-        CREATE TABLE IF NOT EXISTS complaints (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER,
-            pg_id INTEGER,
-            name TEXT NOT NULL,
-            email TEXT NOT NULL,
-            pg_name TEXT,
-            type TEXT NOT NULL,
-            message TEXT NOT NULL,
-            status TEXT NOT NULL DEFAULT 'Pending',
-            owner_note TEXT NOT NULL DEFAULT '',
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL,
-            FOREIGN KEY (pg_id) REFERENCES pgs(id) ON DELETE SET NULL,
-            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
-        );
-        """
-    )
-    ensure_users_notification_columns(db)
-    ensure_enrollment_security_columns(db)
-    ensure_complaints_columns(db)
-    ensure_enrollment_requests_table(db)
-    db.execute("UPDATE complaints SET updated_at = created_at WHERE updated_at = '' OR updated_at IS NULL")
-    db.execute("UPDATE complaints SET status = 'Pending' WHERE status = '' OR status IS NULL")
-    db.commit()
+    db.users.create_index([("id", ASCENDING)], unique=True)
+    db.users.create_index([("email", ASCENDING)], unique=True)
+    db.pgs.create_index([("id", ASCENDING)], unique=True)
+    db.pgs.create_index([("owner_id", ASCENDING)])
+    db.enrollments.create_index([("id", ASCENDING)], unique=True)
+    db.enrollments.create_index([("student_id", ASCENDING), ("active", ASCENDING)])
+    db.enrollments.create_index([("pg_id", ASCENDING), ("active", ASCENDING)])
+    db.owner_messages.create_index([("id", ASCENDING)], unique=True)
+    db.owner_messages.create_index([("enrollment_id", ASCENDING)])
+    db.complaints.create_index([("id", ASCENDING)], unique=True)
+    db.complaints.create_index([("pg_id", ASCENDING)])
+    db.complaints.create_index([("user_id", ASCENDING)])
+    db.enrollment_requests.create_index([("id", ASCENDING)], unique=True)
+    db.enrollment_requests.create_index([("pg_id", ASCENDING), ("status", ASCENDING)])
+    db.enrollment_requests.create_index([("student_id", ASCENDING), ("status", ASCENDING)])
 
 
 def seed_default_pgs() -> None:
     db = get_db()
-    count_row = db.execute("SELECT COUNT(*) AS count FROM pgs").fetchone()
-    if count_row and count_row["count"] > 0:
+    if db.pgs.count_documents({}) > 0:
         return
 
     now = utc_now_str()
+    docs = []
     for pg in DEFAULT_PGS:
-        db.execute(
-            """
-            INSERT INTO pgs (
-                owner_id, name, area, city, rent, facilities, gender, vacant_seats,
-                warden_contact, owner_contact, lat, lng, image_urls, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                None,
-                pg["name"],
-                pg["area"],
-                pg["city"],
-                pg["rent"],
-                pg.get("facilities", ""),
-                pg["gender"],
-                pg.get("vacant_seats", 0),
-                pg.get("warden_contact", ""),
-                pg.get("owner_contact", ""),
-                None,
-                None,
-                json.dumps([]),
-                now,
-                now,
-            ),
+        docs.append(
+            {
+                "id": get_next_sequence(db, "pgs"),
+                "owner_id": None,
+                "name": pg["name"],
+                "area": pg["area"],
+                "city": pg["city"],
+                "rent": pg["rent"],
+                "facilities": pg.get("facilities", ""),
+                "gender": pg["gender"],
+                "vacant_seats": pg.get("vacant_seats", 0),
+                "warden_contact": pg.get("warden_contact", ""),
+                "owner_contact": pg.get("owner_contact", ""),
+                "lat": None,
+                "lng": None,
+                "image_urls": [],
+                "created_at": now,
+                "updated_at": now,
+            }
         )
-    db.commit()
+    if docs:
+        db.pgs.insert_many(docs)
 
 
 def validate_student_profile_form() -> tuple[dict[str, str] | None, str | None]:
@@ -744,13 +640,16 @@ def validate_owner_profile_form() -> tuple[dict[str, str] | None, str | None]:
     }, None
 
 
-def parse_image_urls(raw: str | None) -> list[str]:
+def parse_image_urls(raw: str | list[Any] | None) -> list[str]:
     if not raw:
         return []
-    try:
-        parsed = json.loads(raw)
-    except json.JSONDecodeError:
-        return []
+    if isinstance(raw, list):
+        parsed = raw
+    else:
+        try:
+            parsed = json.loads(raw)
+        except (TypeError, json.JSONDecodeError):
+            return []
     if not isinstance(parsed, list):
         return []
     result: list[str] = []
@@ -903,34 +802,37 @@ def remove_uploaded_file(relative_path: str) -> None:
 
 def delete_all_saved_user_data() -> int:
     db = get_db()
-    user_count_row = db.execute("SELECT COUNT(*) AS count FROM users").fetchone()
-    user_count = int(user_count_row["count"]) if user_count_row else 0
+    user_count = int(db.users.count_documents({}))
 
     upload_paths: set[str] = set()
 
-    for row in db.execute(
-        "SELECT college_id_image FROM enrollments WHERE trim(college_id_image) != ''"
-    ).fetchall():
-        upload_paths.add(row["college_id_image"])
+    for row in db.enrollments.find(
+        {"college_id_image": {"$exists": True, "$ne": ""}},
+        {"college_id_image": 1, "_id": 0},
+    ):
+        img = str(row.get("college_id_image") or "").strip()
+        if img:
+            upload_paths.add(img)
 
-    for row in db.execute(
-        "SELECT college_id_image FROM enrollment_requests WHERE trim(college_id_image) != ''"
-    ).fetchall():
-        upload_paths.add(row["college_id_image"])
+    for row in db.enrollment_requests.find(
+        {"college_id_image": {"$exists": True, "$ne": ""}},
+        {"college_id_image": 1, "_id": 0},
+    ):
+        img = str(row.get("college_id_image") or "").strip()
+        if img:
+            upload_paths.add(img)
 
-    for row in db.execute(
-        "SELECT image_urls FROM pgs WHERE owner_id IS NOT NULL"
-    ).fetchall():
-        for image_path in parse_image_urls(row["image_urls"]):
+    for row in db.pgs.find({"owner_id": {"$ne": None}}, {"image_urls": 1, "_id": 0}):
+        for image_path in parse_image_urls(row.get("image_urls")):
             upload_paths.add(image_path)
 
-    db.execute("DELETE FROM owner_messages")
-    db.execute("DELETE FROM enrollment_requests")
-    db.execute("DELETE FROM enrollments")
-    db.execute("DELETE FROM complaints")
-    db.execute("DELETE FROM pgs WHERE owner_id IS NOT NULL")
-    db.execute("DELETE FROM users")
-    db.commit()
+    db.owner_messages.delete_many({})
+    db.enrollment_requests.delete_many({})
+    db.enrollments.delete_many({})
+    db.complaints.delete_many({})
+    db.businesses.delete_many({})
+    db.pgs.delete_many({"owner_id": {"$ne": None}})
+    db.users.delete_many({})
 
     for image_path in upload_paths:
         remove_uploaded_file(image_path)
@@ -938,11 +840,11 @@ def delete_all_saved_user_data() -> int:
     return user_count
 
 
-def current_user() -> sqlite3.Row | None:
+def current_user() -> dict[str, Any] | None:
     user_id = session.get("user_id")
     if not user_id:
         return None
-    return get_db().execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    return clean_doc(get_db().users.find_one({"id": user_id}, {"_id": 0}))
 
 
 def login_required(view):
@@ -973,61 +875,80 @@ def role_required(role: str):
     return decorator
 
 
-def pg_row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
-    data = dict(row)
+def pg_row_to_dict(row: dict[str, Any]) -> dict[str, Any]:
+    data = clean_doc(row) or {}
     data["image_urls"] = parse_image_urls(data.get("image_urls"))
     return data
 
 
-def get_active_enrollment_for_student(student_id: int) -> sqlite3.Row | None:
+def get_active_enrollment_for_student(student_id: int) -> dict[str, Any] | None:
     db = get_db()
-    return db.execute(
-        """
-        SELECT
-            e.*, p.id AS pg_id, p.name AS pg_name, p.city AS pg_city, p.area AS pg_area,
-            p.rent AS pg_rent, p.gender AS pg_gender, p.vacant_seats AS pg_vacant_seats,
-            p.warden_contact AS pg_warden_contact, p.owner_contact AS pg_owner_contact,
-            p.lat AS pg_lat, p.lng AS pg_lng, p.image_urls AS pg_image_urls,
-            COALESCE(o.name, '') AS owner_name, COALESCE(o.email, '') AS owner_email
-        FROM enrollments e
-        JOIN pgs p ON p.id = e.pg_id
-        LEFT JOIN users o ON o.id = p.owner_id
-        WHERE e.student_id = ? AND e.active = 1
-        ORDER BY e.id DESC
-        LIMIT 1
-        """,
-        (student_id,),
-    ).fetchone()
+    enrollment = clean_doc(
+        db.enrollments.find_one(
+            {"student_id": student_id, "active": 1},
+            {"_id": 0},
+            sort=[("id", DESCENDING)],
+        )
+    )
+    if enrollment is None:
+        return None
+
+    pg = clean_doc(db.pgs.find_one({"id": enrollment["pg_id"]}, {"_id": 0}))
+    if pg is None:
+        return None
+
+    owner = None
+    if pg.get("owner_id") is not None:
+        owner = db.users.find_one({"id": pg["owner_id"]}, {"_id": 0, "name": 1, "email": 1})
+
+    enrollment.update(
+        {
+            "pg_id": pg["id"],
+            "pg_name": pg["name"],
+            "pg_city": pg["city"],
+            "pg_area": pg["area"],
+            "pg_rent": pg["rent"],
+            "pg_gender": pg["gender"],
+            "pg_vacant_seats": pg["vacant_seats"],
+            "pg_warden_contact": pg.get("warden_contact", ""),
+            "pg_owner_contact": pg.get("owner_contact", ""),
+            "pg_lat": pg.get("lat"),
+            "pg_lng": pg.get("lng"),
+            "pg_image_urls": parse_image_urls(pg.get("image_urls")),
+            "owner_name": (owner or {}).get("name", ""),
+            "owner_email": (owner or {}).get("email", ""),
+        }
+    )
+    return enrollment
 
 
 def get_owner_pgs_with_students(owner_id: int) -> list[dict[str, Any]]:
     db = get_db()
-    pg_rows = db.execute(
-        "SELECT * FROM pgs WHERE owner_id = ? ORDER BY updated_at DESC, id DESC",
-        (owner_id,),
-    ).fetchall()
+    pg_rows = list(
+        db.pgs.find({"owner_id": owner_id}, {"_id": 0}).sort(
+            [("updated_at", DESCENDING), ("id", DESCENDING)]
+        )
+    )
 
     result: list[dict[str, Any]] = []
     for row in pg_rows:
         pg = pg_row_to_dict(row)
-        enrollment_rows = db.execute(
-            """
-            SELECT *
-            FROM enrollments
-            WHERE pg_id = ? AND active = 1
-            ORDER BY id DESC
-            """,
-            (pg["id"],),
-        ).fetchall()
+        enrollment_rows = list(
+            db.enrollments.find(
+                {"pg_id": pg["id"], "active": 1},
+                {"_id": 0},
+            ).sort("id", DESCENDING)
+        )
 
         enrolled_students: list[dict[str, Any]] = []
-        for enrollment in enrollment_rows:
-            enrollment_dict = dict(enrollment)
-            message_rows = db.execute(
-                "SELECT id, text, sent_at FROM owner_messages WHERE enrollment_id = ? ORDER BY id DESC",
-                (enrollment["id"],),
-            ).fetchall()
-            enrollment_dict["owner_messages"] = [dict(item) for item in message_rows]
+        for enrollment_dict in enrollment_rows:
+            message_rows = list(
+                db.owner_messages.find(
+                    {"enrollment_id": enrollment_dict["id"]},
+                    {"_id": 0, "id": 1, "text": 1, "sent_at": 1},
+                ).sort("id", DESCENDING)
+            )
+            enrollment_dict["owner_messages"] = message_rows
             enrolled_students.append(enrollment_dict)
 
         pg["enrolled_students"] = enrolled_students
@@ -1045,65 +966,68 @@ def mask_student_name(name: str) -> str:
     return cleaned[0] + ("*" * (len(cleaned) - 1))
 
 
+def get_owner_pg_lookup(db: Database, owner_id: int) -> tuple[dict[int, str], dict[str, str]]:
+    owner_pgs = list(db.pgs.find({"owner_id": owner_id}, {"_id": 0, "id": 1, "name": 1}))
+    pg_id_to_name: dict[int, str] = {}
+    pg_name_lower_to_name: dict[str, str] = {}
+    for pg in owner_pgs:
+        pg_id_to_name[int(pg["id"])] = str(pg["name"])
+        key = str(pg["name"] or "").strip().lower()
+        if key and key not in pg_name_lower_to_name:
+            pg_name_lower_to_name[key] = str(pg["name"])
+    return pg_id_to_name, pg_name_lower_to_name
+
+
+def find_owner_complaints(
+    db: Database,
+    owner_id: int,
+    *,
+    types: set[str] | None = None,
+    limit: int = 0,
+) -> tuple[list[dict[str, Any]], dict[int, str], dict[str, str]]:
+    pg_id_to_name, pg_name_lower_to_name = get_owner_pg_lookup(db, owner_id)
+    if not pg_id_to_name and not pg_name_lower_to_name:
+        return [], pg_id_to_name, pg_name_lower_to_name
+
+    or_clauses: list[dict[str, Any]] = []
+    if pg_id_to_name:
+        or_clauses.append({"pg_id": {"$in": list(pg_id_to_name.keys())}})
+    if pg_name_lower_to_name:
+        name_regexes = [
+            re.compile(rf"^\s*{re.escape(name)}\s*$", re.IGNORECASE)
+            for name in pg_name_lower_to_name.values()
+        ]
+        or_clauses.append({"pg_name": {"$in": name_regexes}})
+
+    query: dict[str, Any] = {"$or": or_clauses}
+    if types:
+        query["type"] = {
+            "$in": [re.compile(rf"^{re.escape(t)}$", re.IGNORECASE) for t in types]
+        }
+
+    cursor = db.complaints.find(query, {"_id": 0}).sort("id", DESCENDING)
+    if limit > 0:
+        cursor = cursor.limit(limit)
+    return list(cursor), pg_id_to_name, pg_name_lower_to_name
+
+
 def get_owner_complaint_notifications(owner_id: int) -> list[dict[str, Any]]:
     db = get_db()
-    rows = db.execute(
-        """
-        SELECT
-            c.id,
-            c.user_id,
-            c.pg_id,
-            c.name,
-            c.pg_name,
-            c.type,
-            c.message,
-            c.status,
-            c.owner_note,
-            c.created_at,
-            c.updated_at,
-            COALESCE(
-                (
-                    SELECT p.name
-                    FROM pgs p
-                    WHERE p.id = c.pg_id AND p.owner_id = ?
-                    LIMIT 1
-                ),
-                (
-                    SELECT p.name
-                    FROM pgs p
-                    WHERE p.owner_id = ?
-                      AND c.pg_name IS NOT NULL
-                      AND lower(trim(p.name)) = lower(trim(c.pg_name))
-                    LIMIT 1
-                ),
-                c.pg_name,
-                'Unknown PG'
-            ) AS owner_pg_name
-        FROM complaints c
-                WHERE lower(c.type) IN ('complaint', 'feedback')
-          AND (
-                EXISTS (
-                    SELECT 1
-                    FROM pgs p
-                    WHERE p.id = c.pg_id AND p.owner_id = ?
-                )
-                OR EXISTS (
-                    SELECT 1
-                    FROM pgs p
-                    WHERE p.owner_id = ?
-                      AND c.pg_name IS NOT NULL
-                      AND lower(trim(p.name)) = lower(trim(c.pg_name))
-                )
-            )
-        ORDER BY c.id DESC
-        LIMIT 50
-        """,
-        (owner_id, owner_id, owner_id, owner_id),
-    ).fetchall()
+    rows, pg_id_to_name, pg_name_lower_to_name = find_owner_complaints(
+        db, owner_id, types={"complaint", "feedback"}, limit=50
+    )
 
     notifications: list[dict[str, Any]] = []
-    for row in rows:
-        item = dict(row)
+    for item in rows:
+        pg_id = item.get("pg_id")
+        raw_pg_name = (item.get("pg_name") or "").strip()
+        owner_pg_name = (
+            pg_id_to_name.get(pg_id)
+            or pg_name_lower_to_name.get(raw_pg_name.lower())
+            or raw_pg_name
+            or "Unknown PG"
+        )
+        item["owner_pg_name"] = owner_pg_name
         item["student_name_masked"] = mask_student_name(item.get("name", ""))
         notifications.append(item)
 
@@ -1112,94 +1036,77 @@ def get_owner_complaint_notifications(owner_id: int) -> list[dict[str, Any]]:
 
 def get_student_updates_token(student_id: int) -> str:
     db = get_db()
-    row = db.execute(
-        """
-        SELECT
-            COALESCE((
-                SELECT MAX(m.id)
-                FROM owner_messages m
-                JOIN enrollments e ON e.id = m.enrollment_id
-                WHERE e.student_id = ?
-            ), 0) AS last_msg_id,
-            COALESCE((
-                SELECT MAX(er.id)
-                FROM enrollment_requests er
-                WHERE er.student_id = ?
-            ), 0) AS last_request_id,
-            COALESCE((
-                SELECT MAX(COALESCE(er.responded_at, er.requested_at))
-                FROM enrollment_requests er
-                WHERE er.student_id = ?
-            ), '') AS last_request_at
-        """,
-        (student_id, student_id, student_id),
-    ).fetchone()
-    if row is None:
-        return "0|0|"
-    return f"{row['last_msg_id']}|{row['last_request_id']}|{row['last_request_at']}"
+    enrollment_ids = [
+        int(e["id"])
+        for e in db.enrollments.find({"student_id": student_id}, {"_id": 0, "id": 1})
+    ]
+    last_msg_id = 0
+    if enrollment_ids:
+        latest_msg = db.owner_messages.find_one(
+            {"enrollment_id": {"$in": enrollment_ids}},
+            {"_id": 0, "id": 1},
+            sort=[("id", DESCENDING)],
+        )
+        if latest_msg:
+            last_msg_id = int(latest_msg["id"])
+
+    latest_req = db.enrollment_requests.find_one(
+        {"student_id": student_id},
+        {"_id": 0, "id": 1},
+        sort=[("id", DESCENDING)],
+    )
+    last_request_id = int(latest_req["id"]) if latest_req else 0
+
+    last_request_at = ""
+    for req in db.enrollment_requests.find(
+        {"student_id": student_id},
+        {"_id": 0, "responded_at": 1, "requested_at": 1},
+    ):
+        ts = str(req.get("responded_at") or req.get("requested_at") or "")
+        if ts > last_request_at:
+            last_request_at = ts
+
+    return f"{last_msg_id}|{last_request_id}|{last_request_at}"
 
 
 def get_owner_updates_token(owner_id: int) -> str:
     db = get_db()
-    row = db.execute(
-        """
-        SELECT
-            COALESCE((
-                SELECT MAX(c.id)
-                FROM complaints c
-                WHERE EXISTS (
-                    SELECT 1
-                    FROM pgs p
-                    WHERE p.owner_id = ?
-                      AND (
-                          c.pg_id = p.id
-                          OR (
-                              c.pg_name IS NOT NULL
-                              AND lower(trim(c.pg_name)) = lower(trim(p.name))
-                          )
-                      )
-                )
-            ), 0) AS last_complaint_id,
-            COALESCE((
-                SELECT MAX(COALESCE(c.updated_at, c.created_at))
-                FROM complaints c
-                WHERE EXISTS (
-                    SELECT 1
-                    FROM pgs p
-                    WHERE p.owner_id = ?
-                      AND (
-                          c.pg_id = p.id
-                          OR (
-                              c.pg_name IS NOT NULL
-                              AND lower(trim(c.pg_name)) = lower(trim(p.name))
-                          )
-                      )
-                )
-            ), '') AS last_complaint_at,
-            COALESCE((
-                SELECT MAX(er.id)
-                FROM enrollment_requests er
-                JOIN pgs p ON p.id = er.pg_id
-                WHERE p.owner_id = ?
-            ), 0) AS last_request_id,
-            COALESCE((
-                SELECT MAX(COALESCE(er.responded_at, er.requested_at))
-                FROM enrollment_requests er
-                JOIN pgs p ON p.id = er.pg_id
-                WHERE p.owner_id = ?
-            ), '') AS last_request_at,
-            COALESCE((
-                SELECT COUNT(*)
-                FROM enrollment_requests er
-                JOIN pgs p ON p.id = er.pg_id
-                WHERE p.owner_id = ? AND er.status = 'Pending'
-            ), 0) AS pending_count
-        """,
-        (owner_id, owner_id, owner_id, owner_id, owner_id),
-    ).fetchone()
-    if row is None:
-        return "0||0||0"
-    return f"{row['last_complaint_id']}|{row['last_complaint_at']}|{row['last_request_id']}|{row['last_request_at']}|{row['pending_count'] or 0}"
+    complaints, pg_id_to_name, _ = find_owner_complaints(db, owner_id)
+    last_complaint_id = int(complaints[0]["id"]) if complaints else 0
+    last_complaint_at = ""
+    for c in complaints:
+        ts = str(c.get("updated_at") or c.get("created_at") or "")
+        if ts > last_complaint_at:
+            last_complaint_at = ts
+
+    owner_pg_ids = list(pg_id_to_name.keys())
+    last_request_id = 0
+    last_request_at = ""
+    pending_count = 0
+    if owner_pg_ids:
+        latest_req = db.enrollment_requests.find_one(
+            {"pg_id": {"$in": owner_pg_ids}},
+            {"_id": 0, "id": 1},
+            sort=[("id", DESCENDING)],
+        )
+        if latest_req:
+            last_request_id = int(latest_req["id"])
+
+        for req in db.enrollment_requests.find(
+            {"pg_id": {"$in": owner_pg_ids}},
+            {"_id": 0, "responded_at": 1, "requested_at": 1},
+        ):
+            ts = str(req.get("responded_at") or req.get("requested_at") or "")
+            if ts > last_request_at:
+                last_request_at = ts
+
+        pending_count = int(
+            db.enrollment_requests.count_documents(
+                {"pg_id": {"$in": owner_pg_ids}, "status": "Pending"}
+            )
+        )
+
+    return f"{last_complaint_id}|{last_complaint_at}|{last_request_id}|{last_request_at}|{pending_count}"
 
 
 def validate_pg_form(existing_images: list[str]) -> tuple[dict[str, Any] | None, str | None]:
@@ -1286,6 +1193,33 @@ def login():
     return render_template("login.html")
 
 
+def create_user_document(
+    db: Database,
+    *,
+    role: str,
+    name: str,
+    email: str,
+    password: str,
+    gender: str,
+    extra: str,
+    contact: str,
+) -> dict[str, Any]:
+    doc = {
+        "id": get_next_sequence(db, "users"),
+        "role": role,
+        "name": name,
+        "email": email,
+        "password_hash": generate_password_hash(password),
+        "gender": gender,
+        "extra": extra,
+        "contact": contact,
+        "created_at": utc_now_str(),
+        "student_notifications_seen_at": "",
+    }
+    db.users.insert_one(doc)
+    return doc
+
+
 @app.post("/auth/register")
 def auth_register():
     role = request.form.get("role", "").strip().title()
@@ -1324,19 +1258,20 @@ def auth_register():
         extra = "PG Owner"
 
     db = get_db()
-    existing = db.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
-    if existing:
+    if db.users.find_one({"email": email}, {"_id": 1}):
         flash("Email is already registered. Please login instead.", "error")
         return redirect(url_for("login"))
 
-    db.execute(
-        """
-        INSERT INTO users (role, name, email, password_hash, gender, extra, contact, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (role, name, email, generate_password_hash(password), gender, extra, contact, utc_now_str()),
+    create_user_document(
+        db,
+        role=role,
+        name=name,
+        email=email,
+        password=password,
+        gender=gender,
+        extra=extra,
+        contact=contact,
     )
-    db.commit()
 
     flash(f"{role} account created successfully. Please login.", "success")
     return redirect(url_for("login"))
@@ -1353,7 +1288,7 @@ def auth_login():
         return redirect(url_for("login"))
 
     db = get_db()
-    user = db.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+    user = db.users.find_one({"email": email}, {"_id": 0})
 
     if user is None or not check_password_hash(user["password_hash"], password):
         flash("Invalid email or password.", "error")
@@ -1383,16 +1318,16 @@ def forgot_password():
     if request.method == "POST":
         email = request.form.get("email", "").strip().lower()
         db = get_db()
-        user = db.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
-        
+        user = db.users.find_one({"email": email}, {"_id": 0, "id": 1})
+
         if user:
             token = generate_reset_token(email)
             reset_url = url_for("reset_password", token=token, _external=True)
             send_reset_email(email, reset_url)
-        
+
         flash("If an account with that email exists, a password reset link has been sent.", "info")
         return redirect(url_for("login"))
-        
+
     return render_template("forgot_password.html")
 
 
@@ -1410,12 +1345,11 @@ def reset_password(token):
             return render_template("reset_password.html", token=token)
 
         db = get_db()
-        db.execute(
-            "UPDATE users SET password_hash = ? WHERE email = ?",
-            (generate_password_hash(new_password), email),
+        db.users.update_one(
+            {"email": email},
+            {"$set": {"password_hash": generate_password_hash(new_password)}},
         )
-        db.commit()
-        
+
         flash("Your password has been updated! You can now log in.", "success")
         return redirect(url_for("login"))
 
@@ -1455,18 +1389,19 @@ def api_auth_register():
         extra = "PG Owner"
 
     db = get_db()
-    existing = db.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
-    if existing:
+    if db.users.find_one({"email": email}, {"_id": 1}):
         return jsonify({"error": "Email is already registered. Please login instead."}), 400
 
-    db.execute(
-        """
-        INSERT INTO users (role, name, email, password_hash, gender, extra, contact, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (role, name, email, generate_password_hash(password), gender, extra, contact, utc_now_str()),
+    create_user_document(
+        db,
+        role=role,
+        name=name,
+        email=email,
+        password=password,
+        gender=gender,
+        extra=extra,
+        contact=contact,
     )
-    db.commit()
 
     return jsonify({"message": f"{role} account created successfully. Please login."})
 
@@ -1482,7 +1417,7 @@ def api_auth_login():
         return jsonify({"error": "Select a valid login role."}), 400
 
     db = get_db()
-    user = db.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+    user = db.users.find_one({"email": email}, {"_id": 0})
 
     if user is None or not check_password_hash(user["password_hash"], password):
         return jsonify({"error": "Invalid email or password."}), 401
@@ -1531,21 +1466,23 @@ def profile():
     if g.user["role"] == "Owner":
         return redirect(url_for("owner_dashboard"))
 
+    db = get_db()
     enrollment = get_active_enrollment_for_student(g.user["id"])
     enrollment_dict: dict[str, Any] | None = None
     owner_messages: list[dict[str, Any]] = []
     latest_request: dict[str, Any] | None = None
     student_notifications: list[dict[str, str]] = []
-    student_notifications_seen_at = str(g.user["student_notifications_seen_at"] or "").strip()
+    student_notifications_seen_at = str(g.user.get("student_notifications_seen_at") or "").strip()
 
     if enrollment is not None:
         enrollment_dict = dict(enrollment)
         enrollment_dict["pg_image_urls"] = parse_image_urls(enrollment_dict.get("pg_image_urls"))
-        messages = get_db().execute(
-            "SELECT id, text, sent_at FROM owner_messages WHERE enrollment_id = ? ORDER BY id DESC",
-            (enrollment["id"],),
-        ).fetchall()
-        owner_messages = [dict(message) for message in messages]
+        owner_messages = list(
+            db.owner_messages.find(
+                {"enrollment_id": enrollment["id"]},
+                {"_id": 0, "id": 1, "text": 1, "sent_at": 1},
+            ).sort("id", DESCENDING)
+        )
         for msg in owner_messages:
             student_notifications.append(
                 {
@@ -1555,19 +1492,17 @@ def profile():
                 }
             )
     else:
-        request_row = get_db().execute(
-            """
-            SELECT er.*, p.name AS pg_name
-            FROM enrollment_requests er
-            JOIN pgs p ON p.id = er.pg_id
-            WHERE er.student_id = ?
-            ORDER BY er.id DESC
-            LIMIT 1
-            """,
-            (g.user["id"],),
-        ).fetchone()
+        request_row = clean_doc(
+            db.enrollment_requests.find_one(
+                {"student_id": g.user["id"]},
+                {"_id": 0},
+                sort=[("id", DESCENDING)],
+            )
+        )
         if request_row is not None:
-            latest_request = dict(request_row)
+            pg_doc = db.pgs.find_one({"id": request_row["pg_id"]}, {"_id": 0, "name": 1})
+            request_row["pg_name"] = (pg_doc or {}).get("name", "the PG")
+            latest_request = request_row
             status = (latest_request.get("status") or "").strip()
             if status in {"Approved", "Rejected"}:
                 note = ""
@@ -1610,18 +1545,18 @@ def student_updates_token():
 def mark_student_notifications_seen():
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     db = get_db()
-    db.execute(
-        "UPDATE users SET student_notifications_seen_at = ? WHERE id = ? AND role = 'Student'",
-        (now, g.user["id"]),
+    db.users.update_one(
+        {"id": g.user["id"], "role": "Student"},
+        {"$set": {"student_notifications_seen_at": now}},
     )
-    db.commit()
     return jsonify({"ok": True, "seen_at": now})
+
 
 @app.post("/student/profile/update")
 @login_required
 @role_required("Student")
 def update_student_profile():
-    profile_data, error = validate_student_profile_form() # type: ignore
+    profile_data, error = validate_student_profile_form()  # type: ignore
     if error:
         flash(error, "error")
         return redirect(url_for("profile", edit="1"))
@@ -1630,21 +1565,17 @@ def update_student_profile():
         return redirect(url_for("profile", edit="1"))
 
     db = get_db()
-    db.execute(
-        """
-        UPDATE users
-        SET name = ?, contact = ?, gender = ?, extra = ?
-        WHERE id = ? AND role = 'Student'
-        """,
-        (
-            profile_data["name"],
-            profile_data["contact"],
-            profile_data["gender"],
-            profile_data["extra"],
-            g.user["id"],
-        ),
+    db.users.update_one(
+        {"id": g.user["id"], "role": "Student"},
+        {
+            "$set": {
+                "name": profile_data["name"],
+                "contact": profile_data["contact"],
+                "gender": profile_data["gender"],
+                "extra": profile_data["extra"],
+            }
+        },
     )
-    db.commit()
     flash("Profile updated successfully.", "success")
     return redirect(url_for("profile", saved="1"))
 
@@ -1654,74 +1585,88 @@ def update_student_profile():
 @role_required("Student")
 def exit_enrollment(enrollment_id: int):
     db = get_db()
-    enrollment = db.execute(
-        "SELECT * FROM enrollments WHERE id = ? AND student_id = ? AND active = 1",
-        (enrollment_id, g.user["id"]),
-    ).fetchone()
+    enrollment = db.enrollments.find_one(
+        {"id": enrollment_id, "student_id": g.user["id"], "active": 1},
+        {"_id": 0},
+    )
 
     if enrollment is None:
         flash("Enrollment not found.", "error")
         return redirect(url_for("profile"))
 
-    pg_row = db.execute("SELECT id, name, owner_id FROM pgs WHERE id = ?", (enrollment["pg_id"],)).fetchone()
+    pg_row = db.pgs.find_one({"id": enrollment["pg_id"]}, {"_id": 0, "id": 1, "name": 1, "owner_id": 1})
 
-    db.execute("UPDATE enrollments SET active = 0 WHERE id = ?", (enrollment_id,))
-    db.execute("UPDATE pgs SET vacant_seats = vacant_seats + 1, updated_at = ? WHERE id = ?", (utc_now_str(), enrollment["pg_id"]))
+    db.enrollments.update_one({"id": enrollment_id}, {"$set": {"active": 0}})
+    db.pgs.update_one(
+        {"id": enrollment["pg_id"]},
+        {"$inc": {"vacant_seats": 1}, "$set": {"updated_at": utc_now_str()}},
+    )
 
-    if pg_row is not None and pg_row["owner_id"] is not None:
+    if pg_row is not None and pg_row.get("owner_id") is not None:
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        db.execute(
-            """
-            INSERT INTO complaints (user_id, pg_id, name, email, pg_name, type, message, status, owner_note, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, 'Feedback', ?, 'Pending', '', ?, ?)
-            """,
-            (
-                g.user["id"],
-                pg_row["id"],
-                g.user.get("name") or "Student",
-                g.user.get("email") or "",
-                pg_row["name"],
-                f"Student {g.user.get('name') or 'user'} exited the PG and vacated the seat.",
-                now,
-                now,
-            ),
+        db.complaints.insert_one(
+            {
+                "id": get_next_sequence(db, "complaints"),
+                "user_id": g.user["id"],
+                "pg_id": pg_row["id"],
+                "name": g.user.get("name") or "Student",
+                "email": g.user.get("email") or "",
+                "pg_name": pg_row["name"],
+                "type": "Feedback",
+                "message": f"Student {g.user.get('name') or 'user'} exited the PG and vacated the seat.",
+                "status": "Pending",
+                "owner_note": "",
+                "created_at": now,
+                "updated_at": now,
+            }
         )
 
-    db.commit()
     flash("You have exited the PG enrollment.", "success")
     return redirect(url_for("profile"))
 
- #  today 12 5 26 change down
- 
+
 @app.post("/student/account/delete")
 @login_required
 @role_required("Student")
 def delete_student_account():
     db = get_db()
     user_id = g.user["id"]
-    
-    # First, deactivate all enrollments and free up seats
-    enrollments = db.execute(
-        "SELECT id, pg_id FROM enrollments WHERE student_id = ? AND active = 1",
-        (user_id,),
-    ).fetchall()
-    
-    for enrollment in enrollments:
-        db.execute("UPDATE enrollments SET active = 0 WHERE id = ?", (enrollment["id"],))
-        db.execute(
-            "UPDATE pgs SET vacant_seats = vacant_seats + 1, updated_at = ? WHERE id = ?",
-            (utc_now_str(), enrollment["pg_id"]),
+
+    active_enrollments = list(
+        db.enrollments.find({"student_id": user_id, "active": 1}, {"_id": 0, "id": 1, "pg_id": 1})
+    )
+    for enrollment in active_enrollments:
+        db.enrollments.update_one({"id": enrollment["id"]}, {"$set": {"active": 0}})
+        db.pgs.update_one(
+            {"id": enrollment["pg_id"]},
+            {"$inc": {"vacant_seats": 1}, "$set": {"updated_at": utc_now_str()}},
         )
-    
-    # Delete all inactive enrollments and related data
-    db.execute("DELETE FROM owner_messages WHERE enrollment_id IN (SELECT id FROM enrollments WHERE student_id = ?)", (user_id,))
-    db.execute("DELETE FROM enrollments WHERE student_id = ?", (user_id,))
-    db.execute("DELETE FROM complaints WHERE user_id = ?", (user_id,))
-    
-    # Delete the user account
-    db.execute("DELETE FROM users WHERE id = ? AND role = 'Student'", (user_id,))
-    db.commit()
-    
+
+    enrollment_ids = [
+        int(e["id"])
+        for e in db.enrollments.find({"student_id": user_id}, {"_id": 0, "id": 1})
+    ]
+    if enrollment_ids:
+        db.owner_messages.delete_many({"enrollment_id": {"$in": enrollment_ids}})
+
+    upload_paths: set[str] = set()
+    for row in db.enrollments.find({"student_id": user_id}, {"_id": 0, "college_id_image": 1}):
+        img = str(row.get("college_id_image") or "").strip()
+        if img:
+            upload_paths.add(img)
+    for row in db.enrollment_requests.find({"student_id": user_id}, {"_id": 0, "college_id_image": 1}):
+        img = str(row.get("college_id_image") or "").strip()
+        if img:
+            upload_paths.add(img)
+
+    db.enrollments.delete_many({"student_id": user_id})
+    db.enrollment_requests.delete_many({"student_id": user_id})
+    db.complaints.delete_many({"user_id": user_id})
+    db.users.delete_one({"id": user_id, "role": "Student"})
+
+    for image_path in upload_paths:
+        remove_uploaded_file(image_path)
+
     session.clear()
     flash("Your account has been deleted successfully.", "success")
     return redirect(url_for("index"))
@@ -1733,80 +1678,96 @@ def delete_student_account():
 def delete_owner_account():
     db = get_db()
     user_id = g.user["id"]
-    
-    # Check for active enrollments in owner's PGs
-    active_enrollments = db.execute(
-        """
-        SELECT COUNT(*) AS count FROM enrollments
-        WHERE pg_id IN (SELECT id FROM pgs WHERE owner_id = ?) AND active = 1
-        """,
-        (user_id,),
-    ).fetchone()
-    
-    if active_enrollments and active_enrollments["count"] > 0:
-        flash(
-            "Cannot delete account while students are enrolled in your PGs. "
-            "Please remove all students first by going to their enrollments.",
-            "error",
+
+    owner_pgs = list(db.pgs.find({"owner_id": user_id}, {"_id": 0, "id": 1, "image_urls": 1}))
+    owner_pg_ids = [int(pg["id"]) for pg in owner_pgs]
+
+    if owner_pg_ids:
+        active_count = db.enrollments.count_documents(
+            {"pg_id": {"$in": owner_pg_ids}, "active": 1}
         )
-        return redirect(url_for("owner_dashboard"))
-    
-    # Delete all enrollments (inactive) and related data for this owner's PGs
-    owner_pg_ids = db.execute(
-        "SELECT id FROM pgs WHERE owner_id = ?",
-        (user_id,),
-    ).fetchall()
-    
-    for pg_row in owner_pg_ids:
-        pg_id = pg_row["id"]
-        db.execute("DELETE FROM owner_messages WHERE enrollment_id IN (SELECT id FROM enrollments WHERE pg_id = ?)", (pg_id,))
-        db.execute("DELETE FROM enrollments WHERE pg_id = ?", (pg_id,))
-        db.execute("DELETE FROM complaints WHERE pg_id = ?", (pg_id,))
-    
-    # Delete all PGs owned by this owner
-    db.execute("DELETE FROM pgs WHERE owner_id = ?", (user_id,))
-    
-    # Delete the user account
-    db.execute("DELETE FROM users WHERE id = ? AND role = 'Owner'", (user_id,))
-    db.commit()
-    
+        if active_count > 0:
+            flash(
+                "Cannot delete account while students are enrolled in your PGs. "
+                "Please remove all students first by going to their enrollments.",
+                "error",
+            )
+            return redirect(url_for("owner_dashboard"))
+
+        enrollment_ids = [
+            int(e["id"])
+            for e in db.enrollments.find({"pg_id": {"$in": owner_pg_ids}}, {"_id": 0, "id": 1})
+        ]
+        if enrollment_ids:
+            db.owner_messages.delete_many({"enrollment_id": {"$in": enrollment_ids}})
+
+        upload_paths: set[str] = set()
+        for pg in owner_pgs:
+            for image_path in parse_image_urls(pg.get("image_urls")):
+                upload_paths.add(image_path)
+        for row in db.enrollment_requests.find(
+            {"pg_id": {"$in": owner_pg_ids}}, {"_id": 0, "college_id_image": 1}
+        ):
+            img = str(row.get("college_id_image") or "").strip()
+            if img:
+                upload_paths.add(img)
+
+        db.enrollments.delete_many({"pg_id": {"$in": owner_pg_ids}})
+        db.enrollment_requests.delete_many({"pg_id": {"$in": owner_pg_ids}})
+        db.complaints.delete_many({"pg_id": {"$in": owner_pg_ids}})
+        db.pgs.delete_many({"owner_id": user_id})
+
+        for image_path in upload_paths:
+            remove_uploaded_file(image_path)
+
+    db.users.delete_one({"id": user_id, "role": "Owner"})
+
     session.clear()
     flash("Your account and all associated PGs have been deleted successfully.", "success")
     return redirect(url_for("index"))
 
- #  today 12 5 26 change up 
+
+def search_pgs(query: str) -> list[dict[str, Any]]:
+    if not query:
+        return []
+
+    db = get_db()
+    pattern = re.compile(re.escape(query), re.IGNORECASE)
+    mongo_query: dict[str, Any] = {"$or": [{"area": pattern}, {"city": pattern}]}
+
+    if g.user and g.user["role"] == "Student":
+        student_gender = (g.user.get("gender") or "").strip().lower()
+        if student_gender in {"male", "female"}:
+            mongo_query["gender"] = re.compile(rf"^{re.escape(student_gender)}$", re.IGNORECASE)
+
+    rows = list(
+        db.pgs.find(mongo_query, {"_id": 0}).sort(
+            [("updated_at", DESCENDING), ("id", DESCENDING)]
+        )
+    )
+
+    owner_ids = {int(row["owner_id"]) for row in rows if row.get("owner_id") is not None}
+    owners_by_id: dict[int, dict[str, Any]] = {}
+    if owner_ids:
+        for owner in db.users.find(
+            {"id": {"$in": list(owner_ids)}}, {"_id": 0, "id": 1, "name": 1, "email": 1}
+        ):
+            owners_by_id[int(owner["id"])] = owner
+
+    result: list[dict[str, Any]] = []
+    for row in rows:
+        owner = owners_by_id.get(row.get("owner_id")) if row.get("owner_id") is not None else None
+        row["owner_name"] = (owner or {}).get("name", "")
+        row["owner_email"] = (owner or {}).get("email", "")
+        result.append(pg_row_to_dict(row))
+    return result
+
+
 @app.route("/home")
 @app.route("/home.html")
 def home():
     query = request.args.get("q", "").strip().lower()
-    pgs: list[dict[str, Any]] = []
-
-    if query:
-        db = get_db()
-        conditions = ["(lower(p.area) LIKE ? OR lower(p.city) LIKE ?)"]
-        like_value = f"%{query}%"
-        params: list[Any] = [like_value, like_value]
-
-        if g.user and g.user["role"] == "Student":
-            student_gender = (g.user["gender"] or "").strip().lower()
-            if student_gender in {"male", "female"}:
-                conditions.append("lower(p.gender) = ?")
-                params.append(student_gender)
-
-        where_sql = f"WHERE {' AND '.join(conditions)}"
-
-        rows = db.execute(
-            f"""
-            SELECT p.*, COALESCE(u.name, '') AS owner_name, COALESCE(u.email, '') AS owner_email
-            FROM pgs p
-            LEFT JOIN users u ON u.id = p.owner_id
-            {where_sql}
-            ORDER BY p.updated_at DESC, p.id DESC
-            """,
-            params,
-        ).fetchall()
-        pgs = [pg_row_to_dict(row) for row in rows]
-
+    pgs = search_pgs(query)
     return render_template(
         "home.html",
         query=query,
@@ -1817,53 +1778,23 @@ def home():
 @app.route("/api/pgs")
 def api_pgs():
     query = request.args.get("q", "").strip().lower()
-    pgs: list[dict[str, Any]] = []
-
-    if query:
-        db = get_db()
-        conditions = ["(lower(p.area) LIKE ? OR lower(p.city) LIKE ?)"]
-        like_value = f"%{query}%"
-        params: list[Any] = [like_value, like_value]
-
-        if g.user and g.user["role"] == "Student":
-            student_gender = (g.user["gender"] or "").strip().lower()
-            if student_gender in {"male", "female"}:
-                conditions.append("lower(p.gender) = ?")
-                params.append(student_gender)
-
-        where_sql = f"WHERE {' AND '.join(conditions)}"
-
-        rows = db.execute(
-            f"""
-            SELECT p.*, COALESCE(u.name, '') AS owner_name, COALESCE(u.email, '') AS owner_email
-            FROM pgs p
-            LEFT JOIN users u ON u.id = p.owner_id
-            {where_sql}
-            ORDER BY p.updated_at DESC, p.id DESC
-            """,
-            params,
-        ).fetchall()
-        pgs = [pg_row_to_dict(row) for row in rows]
-
+    pgs = search_pgs(query)
     return jsonify({"pgs": pgs, "query": query})
 
 @app.route("/pg/<int:pg_id>", methods=["GET", "POST"])
 @login_required
 def pg_details(pg_id: int):
     db = get_db()
-    pg_row = db.execute(
-        """
-        SELECT p.*, COALESCE(u.name, '') AS owner_name, COALESCE(u.email, '') AS owner_email
-        FROM pgs p
-        LEFT JOIN users u ON u.id = p.owner_id
-        WHERE p.id = ?
-        """,
-        (pg_id,),
-    ).fetchone()
+    pg_row = clean_doc(db.pgs.find_one({"id": pg_id}, {"_id": 0}))
 
     if pg_row is None:
         abort(404)
 
+    owner = None
+    if pg_row.get("owner_id") is not None:
+        owner = db.users.find_one({"id": pg_row["owner_id"]}, {"_id": 0, "name": 1, "email": 1})
+    pg_row["owner_name"] = (owner or {}).get("name", "")
+    pg_row["owner_email"] = (owner or {}).get("email", "")
     pg = pg_row_to_dict(pg_row)
 
     if request.method == "POST":
@@ -1902,12 +1833,10 @@ def pg_details(pg_id: int):
             flash("You are already enrolled in another PG. Please exit current PG first.", "error")
             return redirect(url_for("pg_details", pg_id=pg_id))
 
-        # Check if student already has a pending request for this PG
-        existing_request = db.execute(
-            "SELECT id FROM enrollment_requests WHERE pg_id = ? AND student_id = ? AND status = 'Pending'",
-            (pg_id, g.user["id"]),
-        ).fetchone()
-        
+        existing_request = db.enrollment_requests.find_one(
+            {"pg_id": pg_id, "student_id": g.user["id"], "status": "Pending"},
+            {"_id": 0, "id": 1},
+        )
         if existing_request:
             flash("You already have a pending enrollment request for this PG.", "info")
             return redirect(url_for("pg_details", pg_id=pg_id))
@@ -1918,34 +1847,29 @@ def pg_details(pg_id: int):
                 max_size_bytes=MAX_COLLEGE_ID_IMAGE_SIZE_BYTES,
             )
         except ValueError as error:
-            db.rollback()
             flash(str(error), "error")
             return redirect(url_for("pg_details", pg_id=pg_id))
 
-        # Create an enrollment request instead of direct enrollment
-        db.execute(
-            """
-            INSERT INTO enrollment_requests (
-                pg_id, student_id, student_name, contact, email, college, college_id,
-                college_id_image, address, parents_name, parents_contact, status, requested_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?)
-            """,
-            (
-                pg_id,
-                g.user["id"],
-                student_name,
-                contact,
-                email,
-                college,
-                college_id,
-                college_id_image,
-                address,
-                parents_name,
-                parents_contact,
-                datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            ),
+        db.enrollment_requests.insert_one(
+            {
+                "id": get_next_sequence(db, "enrollment_requests"),
+                "pg_id": pg_id,
+                "student_id": g.user["id"],
+                "student_name": student_name,
+                "contact": contact,
+                "email": email,
+                "college": college,
+                "college_id": college_id,
+                "college_id_image": college_id_image,
+                "address": address,
+                "parents_name": parents_name,
+                "parents_contact": parents_contact,
+                "status": "Pending",
+                "requested_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                "responded_at": None,
+                "owner_note": "",
+            }
         )
-        db.commit()
 
         flash(f"Enrollment request submitted for {pg['name']}. The owner will review and respond soon.", "success")
         return redirect(url_for("profile"))
@@ -1973,7 +1897,7 @@ def owner_dashboard():
     edit_pg = None
 
     if edit_pg_id:
-        row = db.execute("SELECT * FROM pgs WHERE id = ? AND owner_id = ?", (edit_pg_id, g.user["id"])).fetchone()
+        row = clean_doc(db.pgs.find_one({"id": edit_pg_id, "owner_id": g.user["id"]}, {"_id": 0}))
         if row:
             edit_pg = pg_row_to_dict(row)
 
@@ -1985,16 +1909,13 @@ def owner_dashboard():
         if (item.get("type") or "").strip().lower() == "complaint"
         and (item.get("status") or "").strip().lower() != "resolved"
     )
-    
-    # Get pending enrollment requests
-    db = get_db()
-    pending_enrollments = db.execute("""
-        SELECT COUNT(*) as count FROM enrollment_requests er
-        JOIN pgs p ON p.id = er.pg_id
-        WHERE p.owner_id = ? AND er.status = 'Pending'
-    """, (g.user["id"],)).fetchone()
-    
-    pending_enrollments_count = pending_enrollments["count"] if pending_enrollments else 0
+
+    owner_pg_ids = [int(pg["id"]) for pg in owner_pgs]
+    pending_enrollments_count = (
+        int(db.enrollment_requests.count_documents({"pg_id": {"$in": owner_pg_ids}, "status": "Pending"}))
+        if owner_pg_ids
+        else 0
+    )
 
     return render_template(
         "owner_dashboard.html",
@@ -2007,11 +1928,12 @@ def owner_dashboard():
         owner_updates_token=get_owner_updates_token(g.user["id"]),
     )
 
+
 @app.post("/owner/profile/update")
 @login_required
 @role_required("Owner")
 def update_owner_profile():
-    profile_data, error = validate_owner_profile_form() # type: ignore
+    profile_data, error = validate_owner_profile_form()  # type: ignore
     if error:
         flash(error, "error")
         return redirect(url_for("owner_dashboard"))
@@ -2020,15 +1942,10 @@ def update_owner_profile():
         return redirect(url_for("owner_dashboard"))
 
     db = get_db()
-    db.execute(
-        """
-        UPDATE users
-        SET name = ?, contact = ?
-        WHERE id = ? AND role = 'Owner'
-        """,
-        (profile_data["name"], profile_data["contact"], g.user["id"]),
+    db.users.update_one(
+        {"id": g.user["id"], "role": "Owner"},
+        {"$set": {"name": profile_data["name"], "contact": profile_data["contact"]}},
     )
-    db.commit()
     flash("Profile updated successfully.", "success")
     return redirect(url_for("owner_dashboard"))
 
@@ -2048,32 +1965,26 @@ def owner_create_pg():
 
     db = get_db()
     now = utc_now_str()
-    db.execute(
-        """
-        INSERT INTO pgs (
-            owner_id, name, area, city, rent, facilities, gender, vacant_seats,
-            warden_contact, owner_contact, lat, lng, image_urls, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            g.user["id"],
-            pg_data["name"],
-            pg_data["area"],
-            pg_data["city"],
-            pg_data["rent"],
-            pg_data["facilities"],
-            pg_data["gender"],
-            pg_data["vacant_seats"],
-            pg_data["warden_contact"],
-            pg_data["owner_contact"],
-            pg_data["lat"],
-            pg_data["lng"],
-            json.dumps(pg_data["image_urls"]),
-            now,
-            now,
-        ),
+    db.pgs.insert_one(
+        {
+            "id": get_next_sequence(db, "pgs"),
+            "owner_id": g.user["id"],
+            "name": pg_data["name"],
+            "area": pg_data["area"],
+            "city": pg_data["city"],
+            "rent": pg_data["rent"],
+            "facilities": pg_data["facilities"],
+            "gender": pg_data["gender"],
+            "vacant_seats": pg_data["vacant_seats"],
+            "warden_contact": pg_data["warden_contact"],
+            "owner_contact": pg_data["owner_contact"],
+            "lat": pg_data["lat"],
+            "lng": pg_data["lng"],
+            "image_urls": pg_data["image_urls"],
+            "created_at": now,
+            "updated_at": now,
+        }
     )
-    db.commit()
     flash("PG added successfully.", "success")
     return redirect(url_for("owner_dashboard"))
 
@@ -2083,14 +1994,14 @@ def owner_create_pg():
 @role_required("Owner")
 def owner_update_pg(pg_id: int):
     db = get_db()
-    row = db.execute("SELECT * FROM pgs WHERE id = ? AND owner_id = ?", (pg_id, g.user["id"])).fetchone()
+    row = db.pgs.find_one({"id": pg_id, "owner_id": g.user["id"]}, {"_id": 0})
     if row is None:
         flash("PG not found.", "error")
         return redirect(url_for("owner_dashboard"))
 
     existing_images = parse_image_urls(request.form.get("existingImageUrls"))
     if not existing_images:
-        existing_images = parse_image_urls(row["image_urls"])
+        existing_images = parse_image_urls(row.get("image_urls"))
 
     pg_data, error = validate_pg_form(existing_images)
     if error:
@@ -2100,34 +2011,26 @@ def owner_update_pg(pg_id: int):
         flash("Unable to process PG details. Please try again.", "error")
         return redirect(url_for("owner_dashboard", edit_pg_id=pg_id))
 
-    db.execute(
-        """
-        UPDATE pgs
-        SET
-            name = ?, area = ?, city = ?, rent = ?, facilities = ?, gender = ?,
-            vacant_seats = ?, warden_contact = ?, owner_contact = ?, lat = ?, lng = ?,
-            image_urls = ?, updated_at = ?
-        WHERE id = ? AND owner_id = ?
-        """,
-        (
-            pg_data["name"],
-            pg_data["area"],
-            pg_data["city"],
-            pg_data["rent"],
-            pg_data["facilities"],
-            pg_data["gender"],
-            pg_data["vacant_seats"],
-            pg_data["warden_contact"],
-            pg_data["owner_contact"],
-            pg_data["lat"],
-            pg_data["lng"],
-            json.dumps(pg_data["image_urls"]),
-            utc_now_str(),
-            pg_id,
-            g.user["id"],
-        ),
+    db.pgs.update_one(
+        {"id": pg_id, "owner_id": g.user["id"]},
+        {
+            "$set": {
+                "name": pg_data["name"],
+                "area": pg_data["area"],
+                "city": pg_data["city"],
+                "rent": pg_data["rent"],
+                "facilities": pg_data["facilities"],
+                "gender": pg_data["gender"],
+                "vacant_seats": pg_data["vacant_seats"],
+                "warden_contact": pg_data["warden_contact"],
+                "owner_contact": pg_data["owner_contact"],
+                "lat": pg_data["lat"],
+                "lng": pg_data["lng"],
+                "image_urls": pg_data["image_urls"],
+                "updated_at": utc_now_str(),
+            }
+        },
     )
-    db.commit()
     flash("PG updated successfully.", "success")
     return redirect(url_for("owner_dashboard"))
 
@@ -2137,21 +2040,29 @@ def owner_update_pg(pg_id: int):
 @role_required("Owner")
 def owner_delete_pg(pg_id: int):
     db = get_db()
-    pg_row = db.execute("SELECT id FROM pgs WHERE id = ? AND owner_id = ?", (pg_id, g.user["id"])).fetchone()
+    pg_row = db.pgs.find_one({"id": pg_id, "owner_id": g.user["id"]}, {"_id": 0, "id": 1, "image_urls": 1})
     if pg_row is None:
         flash("PG not found.", "error")
         return redirect(url_for("owner_dashboard"))
 
-    active_enrollment = db.execute(
-        "SELECT COUNT(*) AS count FROM enrollments WHERE pg_id = ? AND active = 1",
-        (pg_id,),
-    ).fetchone()
-    if active_enrollment and active_enrollment["count"] > 0:
+    active_count = db.enrollments.count_documents({"pg_id": pg_id, "active": 1})
+    if active_count > 0:
         flash("Cannot delete PG while students are enrolled. Remove students first.", "error")
         return redirect(url_for("owner_dashboard"))
 
-    db.execute("DELETE FROM pgs WHERE id = ? AND owner_id = ?", (pg_id, g.user["id"]))
-    db.commit()
+    for image_path in parse_image_urls(pg_row.get("image_urls")):
+        remove_uploaded_file(image_path)
+
+    enrollment_ids = [
+        int(e["id"])
+        for e in db.enrollments.find({"pg_id": pg_id}, {"_id": 0, "id": 1})
+    ]
+    if enrollment_ids:
+        db.owner_messages.delete_many({"enrollment_id": {"$in": enrollment_ids}})
+    db.enrollments.delete_many({"pg_id": pg_id})
+    db.enrollment_requests.delete_many({"pg_id": pg_id})
+    db.pgs.delete_one({"id": pg_id, "owner_id": g.user["id"]})
+
     flash("PG deleted successfully.", "success")
     return redirect(url_for("owner_dashboard"))
 
@@ -2161,23 +2072,18 @@ def owner_delete_pg(pg_id: int):
 @role_required("Owner")
 def owner_remove_student(enrollment_id: int):
     db = get_db()
-    row = db.execute(
-        """
-        SELECT e.id, e.pg_id
-        FROM enrollments e
-        JOIN pgs p ON p.id = e.pg_id
-        WHERE e.id = ? AND e.active = 1 AND p.owner_id = ?
-        """,
-        (enrollment_id, g.user["id"]),
-    ).fetchone()
-
-    if row is None:
+    enrollment = db.enrollments.find_one({"id": enrollment_id, "active": 1}, {"_id": 0, "id": 1, "pg_id": 1})
+    if enrollment is None or not db.pgs.find_one(
+        {"id": enrollment["pg_id"], "owner_id": g.user["id"]}, {"_id": 0, "id": 1}
+    ):
         flash("Student enrollment not found.", "error")
         return redirect(url_for("owner_dashboard"))
 
-    db.execute("UPDATE enrollments SET active = 0 WHERE id = ?", (enrollment_id,))
-    db.execute("UPDATE pgs SET vacant_seats = vacant_seats + 1, updated_at = ? WHERE id = ?", (utc_now_str(), row["pg_id"]))
-    db.commit()
+    db.enrollments.update_one({"id": enrollment_id}, {"$set": {"active": 0}})
+    db.pgs.update_one(
+        {"id": enrollment["pg_id"]},
+        {"$inc": {"vacant_seats": 1}, "$set": {"updated_at": utc_now_str()}},
+    )
 
     flash("Student removed from PG enrollment.", "success")
     return redirect(url_for("owner_dashboard"))
@@ -2197,69 +2103,57 @@ def owner_send_message(enrollment_id: int):
         return redirect(url_for("owner_dashboard"))
 
     db = get_db()
-    ownership = db.execute(
-        """
-        SELECT e.id
-        FROM enrollments e
-        JOIN pgs p ON p.id = e.pg_id
-        WHERE e.id = ? AND e.active = 1 AND p.owner_id = ?
-        """,
-        (enrollment_id, g.user["id"]),
-    ).fetchone()
-
-    if ownership is None:
+    enrollment = db.enrollments.find_one({"id": enrollment_id, "active": 1}, {"_id": 0, "id": 1, "pg_id": 1})
+    if enrollment is None or not db.pgs.find_one(
+        {"id": enrollment["pg_id"], "owner_id": g.user["id"]}, {"_id": 0, "id": 1}
+    ):
         flash("Enrollment not found.", "error")
         return redirect(url_for("owner_dashboard"))
 
-    db.execute(
-        "INSERT INTO owner_messages (enrollment_id, owner_id, text, sent_at) VALUES (?, ?, ?, ?)",
-        (enrollment_id, g.user["id"], message_text, datetime.now().strftime("%Y-%m-%d %H:%M:%S")),
+    db.owner_messages.insert_one(
+        {
+            "id": get_next_sequence(db, "owner_messages"),
+            "enrollment_id": enrollment_id,
+            "owner_id": g.user["id"],
+            "text": message_text,
+            "sent_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        }
     )
-    db.commit()
 
     flash("Message sent to student.", "success")
     return redirect(url_for("owner_dashboard"))
 
 
-def find_enrollment_for_student_and_pg(student_id: int, pg_id: int | None) -> sqlite3.Row | None:
+def find_enrollment_for_student_and_pg(student_id: int, pg_id: int | None) -> dict[str, Any] | None:
     db = get_db()
     if pg_id is not None:
-        active = db.execute(
-            """
-            SELECT id
-            FROM enrollments
-            WHERE student_id = ? AND pg_id = ? AND active = 1
-            ORDER BY id DESC
-            LIMIT 1
-            """,
-            (student_id, pg_id),
-        ).fetchone()
+        active = clean_doc(
+            db.enrollments.find_one(
+                {"student_id": student_id, "pg_id": pg_id, "active": 1},
+                {"_id": 0, "id": 1},
+                sort=[("id", DESCENDING)],
+            )
+        )
         if active is not None:
             return active
 
-        latest = db.execute(
-            """
-            SELECT id
-            FROM enrollments
-            WHERE student_id = ? AND pg_id = ?
-            ORDER BY id DESC
-            LIMIT 1
-            """,
-            (student_id, pg_id),
-        ).fetchone()
+        latest = clean_doc(
+            db.enrollments.find_one(
+                {"student_id": student_id, "pg_id": pg_id},
+                {"_id": 0, "id": 1},
+                sort=[("id", DESCENDING)],
+            )
+        )
         if latest is not None:
             return latest
 
-    return db.execute(
-        """
-        SELECT id
-        FROM enrollments
-        WHERE student_id = ?
-        ORDER BY active DESC, id DESC
-        LIMIT 1
-        """,
-        (student_id,),
-    ).fetchone()
+    return clean_doc(
+        db.enrollments.find_one(
+            {"student_id": student_id},
+            {"_id": 0, "id": 1},
+            sort=[("active", DESCENDING), ("id", DESCENDING)],
+        )
+    )
 
 
 @app.post("/owner/complaint/<int:complaint_id>/status")
@@ -2273,54 +2167,36 @@ def owner_update_complaint_status(complaint_id: int):
         return redirect(url_for("owner_dashboard"))
 
     db = get_db()
-    complaint = db.execute(
-        """
-        SELECT c.*
-        FROM complaints c
-        WHERE c.id = ?
-          AND lower(c.type) = 'complaint'
-          AND (
-                EXISTS (
-                    SELECT 1
-                    FROM pgs p
-                    WHERE p.id = c.pg_id AND p.owner_id = ?
-                )
-                OR EXISTS (
-                    SELECT 1
-                    FROM pgs p
-                    WHERE p.owner_id = ?
-                      AND c.pg_name IS NOT NULL
-                      AND lower(trim(p.name)) = lower(trim(c.pg_name))
-                )
-            )
-        LIMIT 1
-        """,
-        (complaint_id, g.user["id"], g.user["id"]),
-    ).fetchone()
+    owner_complaints, _, _ = find_owner_complaints(db, g.user["id"], types={"complaint"})
+    complaint = next((c for c in owner_complaints if int(c["id"]) == complaint_id), None)
 
     if complaint is None:
         flash("Complaint not found.", "error")
         return redirect(url_for("owner_dashboard"))
 
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    db.execute(
-        "UPDATE complaints SET status = ?, owner_note = ?, updated_at = ? WHERE id = ?",
-        (status, owner_note, now, complaint_id),
+    db.complaints.update_one(
+        {"id": complaint_id},
+        {"$set": {"status": status, "owner_note": owner_note, "updated_at": now}},
     )
 
-    student_id = complaint["user_id"]
+    student_id = complaint.get("user_id")
     if student_id is not None:
-        enrollment = find_enrollment_for_student_and_pg(student_id, complaint["pg_id"])
+        enrollment = find_enrollment_for_student_and_pg(student_id, complaint.get("pg_id"))
         if enrollment is not None:
-            msg = f"Complaint update for {complaint['pg_name'] or 'your PG'}: status is now {status}."
+            msg = f"Complaint update for {complaint.get('pg_name') or 'your PG'}: status is now {status}."
             if owner_note:
                 msg = f"{msg} Note: {owner_note}"
-            db.execute(
-                "INSERT INTO owner_messages (enrollment_id, owner_id, text, sent_at) VALUES (?, ?, ?, ?)",
-                (enrollment["id"], g.user["id"], msg, now),
+            db.owner_messages.insert_one(
+                {
+                    "id": get_next_sequence(db, "owner_messages"),
+                    "enrollment_id": enrollment["id"],
+                    "owner_id": g.user["id"],
+                    "text": msg,
+                    "sent_at": now,
+                }
             )
 
-    db.commit()
     flash("Complaint status updated and student notified.", "success")
     return redirect(url_for("owner_dashboard"))
 
@@ -2331,38 +2207,30 @@ def owner_update_complaint_status(complaint_id: int):
 @role_required("Owner")
 def owner_enrollment_requests():
     db = get_db()
-    requests = db.execute(
-        """
-        SELECT
-            er.id,
-            er.pg_id,
-            er.student_id,
-            er.student_name,
-            er.email,
-            er.contact,
-            er.college,
-            er.college_id,
-            er.college_id_image,
-            er.address,
-            er.parents_name,
-            er.parents_contact,
-            er.status,
-            er.requested_at,
-            er.responded_at,
-            er.owner_note,
-            p.name as pg_name,
-            p.vacant_seats
-        FROM enrollment_requests er
-        JOIN pgs p ON p.id = er.pg_id
-        WHERE p.owner_id = ?
-        ORDER BY er.status DESC, er.requested_at DESC
-        """,
-        (g.user["id"],),
-    ).fetchall()
+    owner_pgs = {
+        int(pg["id"]): pg
+        for pg in db.pgs.find(
+            {"owner_id": g.user["id"]}, {"_id": 0, "id": 1, "name": 1, "vacant_seats": 1}
+        )
+    }
 
-    pending_requests = [dict(r) for r in requests if r["status"] == "Pending"]
-    approved_requests = [dict(r) for r in requests if r["status"] == "Approved"]
-    rejected_requests = [dict(r) for r in requests if r["status"] == "Rejected"]
+    requests_list: list[dict[str, Any]] = []
+    if owner_pgs:
+        rows = list(
+            db.enrollment_requests.find(
+                {"pg_id": {"$in": list(owner_pgs.keys())}}, {"_id": 0}
+            ).sort([("status", DESCENDING), ("requested_at", DESCENDING)])
+        )
+        for req in rows:
+            pg = owner_pgs.get(int(req["pg_id"]))
+            if pg:
+                req["pg_name"] = pg["name"]
+                req["vacant_seats"] = pg["vacant_seats"]
+                requests_list.append(req)
+
+    pending_requests = [r for r in requests_list if r["status"] == "Pending"]
+    approved_requests = [r for r in requests_list if r["status"] == "Approved"]
+    rejected_requests = [r for r in requests_list if r["status"] == "Rejected"]
 
     return render_template(
         "enrollment_requests.html",
@@ -2386,70 +2254,71 @@ def owner_updates_token():
 @role_required("Owner")
 def owner_approve_enrollment(request_id: int):
     db = get_db()
-    req = db.execute(
-        """
-        SELECT er.*, p.owner_id, p.vacant_seats
-        FROM enrollment_requests er
-        JOIN pgs p ON p.id = er.pg_id
-        WHERE er.id = ?
-        """,
-        (request_id,),
-    ).fetchone()
-
+    req = clean_doc(db.enrollment_requests.find_one({"id": request_id}, {"_id": 0}))
     if req is None:
         flash("Enrollment request not found.", "error")
         return redirect(url_for("owner_enrollment_requests"))
-    if req["owner_id"] != g.user["id"]:
+
+    pg = db.pgs.find_one({"id": req["pg_id"]}, {"_id": 0, "owner_id": 1, "vacant_seats": 1})
+    if pg is None or pg.get("owner_id") != g.user["id"]:
         flash("Unauthorized access.", "error")
         return redirect(url_for("owner_enrollment_requests"))
     if req["status"] != "Pending":
         flash(f"Request already {req['status'].lower()}.", "info")
         return redirect(url_for("owner_enrollment_requests"))
-    if req["vacant_seats"] <= 0:
+    if pg["vacant_seats"] <= 0:
         flash("No vacant seats available in this PG.", "error")
         return redirect(url_for("owner_enrollment_requests"))
 
     current = get_active_enrollment_for_student(req["student_id"])
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     if current is not None:
-        db.execute(
-            "UPDATE enrollment_requests SET status = 'Rejected', responded_at = ?, owner_note = ? WHERE id = ?",
-            (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "Student already enrolled in another PG.", request_id),
+        db.enrollment_requests.update_one(
+            {"id": request_id},
+            {
+                "$set": {
+                    "status": "Rejected",
+                    "responded_at": now,
+                    "owner_note": "Student already enrolled in another PG.",
+                }
+            },
         )
-        db.commit()
         flash("Request rejected because student is already enrolled in another PG.", "error")
         return redirect(url_for("owner_enrollment_requests"))
 
-    db.execute(
-        "UPDATE enrollment_requests SET status = 'Approved', responded_at = ? WHERE id = ?",
-        (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), request_id),
+    updated_pg = db.pgs.find_one_and_update(
+        {"id": req["pg_id"], "vacant_seats": {"$gt": 0}},
+        {"$inc": {"vacant_seats": -1}, "$set": {"updated_at": utc_now_str()}},
+        return_document=ReturnDocument.AFTER,
     )
-    db.execute(
-        """
-        INSERT INTO enrollments (
-            pg_id, student_id, student_name, contact, email, college, college_id,
-            college_id_image, address, parents_name, parents_contact, enrolled_at, active
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
-        """,
-        (
-            req["pg_id"],
-            req["student_id"],
-            req["student_name"],
-            req["contact"],
-            req["email"],
-            req["college"],
-            req["college_id"],
-            req["college_id_image"],
-            req["address"],
-            req["parents_name"],
-            req["parents_contact"],
-            datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        ),
+    if updated_pg is None:
+        flash("No vacant seats available in this PG.", "error")
+        return redirect(url_for("owner_enrollment_requests"))
+
+    db.enrollment_requests.update_one(
+        {"id": request_id},
+        {"$set": {"status": "Approved", "responded_at": now}},
     )
-    db.execute(
-        "UPDATE pgs SET vacant_seats = vacant_seats - 1, updated_at = ? WHERE id = ?",
-        (utc_now_str(), req["pg_id"]),
+    db.enrollments.insert_one(
+        {
+            "id": get_next_sequence(db, "enrollments"),
+            "pg_id": req["pg_id"],
+            "student_id": req["student_id"],
+            "student_name": req["student_name"],
+            "contact": req["contact"],
+            "email": req["email"],
+            "college": req["college"],
+            "college_id": req["college_id"],
+            "college_id_image": req["college_id_image"],
+            "address": req["address"],
+            "parents_name": req["parents_name"],
+            "parents_contact": req["parents_contact"],
+            "nearby_hospital_name": "",
+            "nearby_hospital_contact": "",
+            "enrolled_at": now,
+            "active": 1,
+        }
     )
-    db.commit()
     flash(f"Enrollment request approved for {req['student_name']}.", "success")
     return redirect(url_for("owner_enrollment_requests"))
 
@@ -2460,28 +2329,28 @@ def owner_approve_enrollment(request_id: int):
 def owner_reject_enrollment(request_id: int):
     reason = request.form.get("reason", "").strip()
     db = get_db()
-    req = db.execute(
-        """
-        SELECT er.id, er.student_name, p.owner_id
-        FROM enrollment_requests er
-        JOIN pgs p ON p.id = er.pg_id
-        WHERE er.id = ?
-        """,
-        (request_id,),
-    ).fetchone()
-
+    req = db.enrollment_requests.find_one(
+        {"id": request_id}, {"_id": 0, "id": 1, "pg_id": 1, "student_name": 1}
+    )
     if req is None:
         flash("Enrollment request not found.", "error")
         return redirect(url_for("owner_enrollment_requests"))
-    if req["owner_id"] != g.user["id"]:
+
+    pg = db.pgs.find_one({"id": req["pg_id"]}, {"_id": 0, "owner_id": 1})
+    if pg is None or pg.get("owner_id") != g.user["id"]:
         flash("Unauthorized access.", "error")
         return redirect(url_for("owner_enrollment_requests"))
 
-    db.execute(
-        "UPDATE enrollment_requests SET status = 'Rejected', responded_at = ?, owner_note = ? WHERE id = ? AND status = 'Pending'",
-        (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), reason, request_id),
+    db.enrollment_requests.update_one(
+        {"id": request_id, "status": "Pending"},
+        {
+            "$set": {
+                "status": "Rejected",
+                "responded_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                "owner_note": reason,
+            }
+        },
     )
-    db.commit()
     flash(f"Enrollment request rejected for {req['student_name']}.", "success")
     return redirect(url_for("owner_enrollment_requests"))
 
@@ -2530,28 +2399,23 @@ def complaints():
 
         db = get_db()
         user_id = g.user["id"] if g.user else None
-        db.execute(
-            """
-            INSERT INTO complaints (
-                user_id, pg_id, name, email, pg_name, type, message, status, owner_note, created_at, updated_at
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                user_id,
-                pg_id,
-                name,
-                email,
-                pg_name,
-                complaint_type,
-                message,
-                "Pending",
-                "",
-                datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            ),
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        db.complaints.insert_one(
+            {
+                "id": get_next_sequence(db, "complaints"),
+                "user_id": user_id,
+                "pg_id": pg_id,
+                "name": name,
+                "email": email,
+                "pg_name": pg_name,
+                "type": complaint_type,
+                "message": message,
+                "status": "Pending",
+                "owner_note": "",
+                "created_at": now,
+                "updated_at": now,
+            }
         )
-        db.commit()
 
         flash("Your complaint/feedback has been submitted.", "success")
         return redirect(url_for("complaints"))
@@ -2707,11 +2571,10 @@ def hospital_info():
 
     if enrollment is not None and phone:
         db = get_db()
-        db.execute(
-            "UPDATE enrollments SET nearby_hospital_name = ?, nearby_hospital_contact = ? WHERE id = ?",
-            (name, phone, enrollment["id"]),
+        db.enrollments.update_one(
+            {"id": enrollment["id"]},
+            {"$set": {"nearby_hospital_name": name, "nearby_hospital_contact": phone}},
         )
-        db.commit()
         enrollment = get_active_enrollment_for_student(g.user["id"])
         enrolled_pg = dict(enrollment) if enrollment else None
 
