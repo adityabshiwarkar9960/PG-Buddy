@@ -52,12 +52,8 @@
 
         {% if pg.lat is not none and pg.lng is not none %}
         <p><strong>Coordinates:</strong> {{ pg.lat }}, {{ pg.lng }}</p>
-        <div
-            id="pgMap"
-            data-lat="{{ pg.lat }}"
-            data-lng="{{ pg.lng }}"
-            style="height: 250px; margin-top: 12px; border-radius: 8px;"
-        ></div>
+        <div id="pgMap" data-lat="{{ pg.lat }}" data-lng="{{ pg.lng }}"
+            style="height: 250px; margin-top: 12px; border-radius: 8px;"></div>
         {% else %}
         <p class="info-note">Map coordinates are not available for this PG.</p>
         {% endif %}
@@ -70,7 +66,8 @@
         {% else %}
         <form method="post" id="enrollForm" enctype="multipart/form-data">
             <input type="text" name="studentName" placeholder="Full Name" value="{{ g.user.name }}" required>
-            <input type="tel" name="contact" placeholder="Contact Number" maxlength="10" pattern="[0-9]{10}" value="{{ g.user.contact or '' }}" required>
+            <input type="tel" name="contact" placeholder="Contact Number" maxlength="10" pattern="[0-9]{10}"
+                value="{{ g.user.contact or '' }}" required>
             <input type="email" name="email" placeholder="Email Address" value="{{ g.user.email }}" required>
             <input type="text" name="college" placeholder="College Name" value="{{ g.user.extra or '' }}" required>
             <input type="text" name="collegeId" placeholder="College ID / Enrollment Number" required>
@@ -79,7 +76,8 @@
             <p class="info-note">Upload a clear college ID image (png, jpg, jpeg, gif, webp; max 2 MB).</p>
             <input type="text" name="address" placeholder="Address" required>
             <input type="text" name="parentsName" placeholder="Parents Name" required>
-            <input type="tel" name="parentsContact" placeholder="Parents Contact Number" maxlength="10" pattern="[0-9]{10}" required>
+            <input type="tel" name="parentsContact" placeholder="Parents Contact Number" maxlength="10"
+                pattern="[0-9]{10}" required>
 
             <div class="btn-group">
                 <button class="login-btn" type="submit">Submit</button>
@@ -94,14 +92,14 @@
 {% if pg.lat is not none and pg.lng is not none %}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-const mapElement = document.getElementById("pgMap");
-if (mapElement) {
-    const lat = Number(mapElement.dataset.lat || "0");
-    const lng = Number(mapElement.dataset.lng || "0");
-    const map = L.map(mapElement).setView([lat, lng], 15);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map);
-    L.marker([lat, lng]).addTo(map);
-}
+    const mapElement = document.getElementById("pgMap");
+    if (mapElement) {
+        const lat = Number(mapElement.dataset.lat || "0");
+        const lng = Number(mapElement.dataset.lng || "0");
+        const map = L.map(mapElement).setView([lat, lng], 15);
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map);
+        L.marker([lat, lng]).addTo(map);
+    }
 </script>
 {% endif %}
 {% endblock %}

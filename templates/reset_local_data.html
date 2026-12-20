@@ -2,9 +2,38 @@
 
 {% block content %}
 <main style="max-width:680px; margin:80px auto; padding:32px; background:#fff; border-radius:16px; border:2px solid #f0f0f0; box-shadow:0 10px 30px rgba(0,0,0,0.08);">
-    <h1 style="margin-bottom:12px; color:#2980b9; font-size:28px;">Local Data Reset Notes</h1>
-    <p style="margin:8px 0; color:#555;">This Python version stores data in SQLite (`pgbuddy.db`) rather than browser localStorage.</p>
-    <p style="margin:8px 0; color:#555;">To reset app data completely, stop the server and delete `pgbuddy.db` from the Python project folder.</p>
+    <h1 style="margin-bottom:12px; color:#b03a2e; font-size:28px;">Delete All Saved User Data</h1>
+    <p style="margin:8px 0; color:#555;">
+        This action permanently deletes all user accounts and user-saved records, including enrollments,
+        enrollment requests, complaints, owner messages, and owner-created PG listings.
+    </p>
+    <p style="margin:8px 0 18px; color:#555;">
+        It also removes uploaded images linked to those records. Default seeded PG data remains available.
+    </p>
+
+    <form method="post" action="{{ url_for('reset_all_users_data') }}" style="border-top:1px solid #eee; padding-top:18px;">
+        <label for="confirmation" style="display:block; font-weight:600; margin-bottom:8px; color:#333;">
+            Type <strong>DELETE USERS</strong> to confirm:
+        </label>
+        <input
+            id="confirmation"
+            name="confirmation"
+            type="text"
+            required
+            autocomplete="off"
+            placeholder="DELETE USERS"
+            style="width:100%; padding:12px 14px; border:1px solid #ccc; border-radius:10px; font-size:15px;"
+        />
+
+        <button
+            type="submit"
+            onclick="return confirm('Are you sure? This will permanently delete all saved user data.');"
+            style="margin-top:14px; background:#c0392b; color:#fff; border:none; border-radius:10px; padding:12px 16px; font-weight:700; cursor:pointer;"
+        >
+            Delete All User Data
+        </button>
+    </form>
+
     <p style="margin-top:16px;"><a class="inline-link" href="{{ url_for('login') }}">Go to Login</a></p>
 </main>
 {% endblock %}

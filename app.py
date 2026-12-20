@@ -1,5 +1,4 @@
-from __future__ import annotations
-
+from __future__ import annotations    
 import json
 import os
 import sqlite3
@@ -12,6 +11,7 @@ from typing import Any
 from flask import Flask, abort, flash, g, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
+from itsdangerous import URLSafeTimedSerializer, SignatureExpired, BadSignature
 
 BASE_DIR = Path(__file__).resolve().parent
 DATABASE_PATH = BASE_DIR / "pgbuddy.db"
@@ -480,6 +480,29 @@ def utc_now_str() -> str:
     return datetime.utcnow().isoformat(timespec="seconds")
 
 
+def generate_reset_token(email: str) -> str:
+    serializer = URLSafeTimedSerializer(app.config["SECRET_KEY"])
+    return serializer.dumps(email, salt="password-reset-salt")
+
+
+def verify_reset_token(token: str, expiration: int = 3600) -> str | None:
+    serializer = URLSafeTimedSerializer(app.config["SECRET_KEY"])
+    try:
+        email = serializer.loads(token, salt="password-reset-salt", max_age=expiration)
+        return email
+    except (SignatureExpired, BadSignature):
+        return None
+
+
+def send_reset_email(to_email: str, reset_url: str) -> None:
+    # In a real application, you would configure SMTP credentials here.
+    # For now, we mock the email by printing it to the console.
+    print(f"\n--- MOCK EMAIL TO: {to_email} ---")
+    print(f"Subject: PG Buddy - Password Reset Request")
+    print(f"Click the link below to reset your password:\n{reset_url}")
+    print("----------------------------------\n")
+
+
 def get_db() -> sqlite3.Connection:
     if "db" not in g:
         conn = sqlite3.connect(DATABASE_PATH)
@@ -557,7 +580,7 @@ def init_db() -> None:
         """
         CREATE TABLE IF NOT EXISTS users (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            role TEXT NOT NULL CHECK(role IN ('Student', 'Owner')),
+            role TEXT NOT NULL CHECK(role IN ('Student', 'Owner', 'Business')),
             name TEXT NOT NULL,
             email TEXT NOT NULL UNIQUE,
             password_hash TEXT NOT NULL,
@@ -859,6 +882,60 @@ def save_uploaded_image(upload: Any, *, max_size_bytes: int) -> str:
     save_path = UPLOAD_FOLDER / unique_name
     upload.save(save_path)
     return f"uploads/{unique_name}"
+
+
+def remove_uploaded_file(relative_path: str) -> None:
+    value = (relative_path or "").strip().replace("\\", "/")
+    if not value:
+        return
+    if value.startswith("/"):
+        value = value[1:]
+    if not value.startswith("uploads/"):
+        return
+
+    absolute_path = (BASE_DIR / "static" / value).resolve()
+    uploads_root = UPLOAD_FOLDER.resolve()
+    if uploads_root not in absolute_path.parents:
+        return
+    if absolute_path.exists() and absolute_path.is_file():
+        absolute_path.unlink()
+
+
+def delete_all_saved_user_data() -> int:
+    db = get_db()
+    user_count_row = db.execute("SELECT COUNT(*) AS count FROM users").fetchone()
+    user_count = int(user_count_row["count"]) if user_count_row else 0
+
+    upload_paths: set[str] = set()
+
+    for row in db.execute(
+        "SELECT college_id_image FROM enrollments WHERE trim(college_id_image) != ''"
+    ).fetchall():
+        upload_paths.add(row["college_id_image"])
+
+    for row in db.execute(
+        "SELECT college_id_image FROM enrollment_requests WHERE trim(college_id_image) != ''"
+    ).fetchall():
+        upload_paths.add(row["college_id_image"])
+
+    for row in db.execute(
+        "SELECT image_urls FROM pgs WHERE owner_id IS NOT NULL"
+    ).fetchall():
+        for image_path in parse_image_urls(row["image_urls"]):
+            upload_paths.add(image_path)
+
+    db.execute("DELETE FROM owner_messages")
+    db.execute("DELETE FROM enrollment_requests")
+    db.execute("DELETE FROM enrollments")
+    db.execute("DELETE FROM complaints")
+    db.execute("DELETE FROM pgs WHERE owner_id IS NOT NULL")
+    db.execute("DELETE FROM users")
+    db.commit()
+
+    for image_path in upload_paths:
+        remove_uploaded_file(image_path)
+
+    return user_count
 
 
 def current_user() -> sqlite3.Row | None:
@@ -1301,6 +1378,152 @@ def logout():
     return redirect(url_for("login"))
 
 
+@app.route("/forgot-password", methods=["GET", "POST"])
+def forgot_password():
+    if request.method == "POST":
+        email = request.form.get("email", "").strip().lower()
+        db = get_db()
+        user = db.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+        
+        if user:
+            token = generate_reset_token(email)
+            reset_url = url_for("reset_password", token=token, _external=True)
+            send_reset_email(email, reset_url)
+        
+        flash("If an account with that email exists, a password reset link has been sent.", "info")
+        return redirect(url_for("login"))
+        
+    return render_template("forgot_password.html")
+
+
+@app.route("/reset-password/<token>", methods=["GET", "POST"])
+def reset_password(token):
+    email = verify_reset_token(token)
+    if not email:
+        flash("The password reset link is invalid or has expired.", "error")
+        return redirect(url_for("forgot_password"))
+
+    if request.method == "POST":
+        new_password = request.form.get("password", "")
+        if len(new_password) < 6:
+            flash("Password must be at least 6 characters.", "error")
+            return render_template("reset_password.html", token=token)
+
+        db = get_db()
+        db.execute(
+            "UPDATE users SET password_hash = ? WHERE email = ?",
+            (generate_password_hash(new_password), email),
+        )
+        db.commit()
+        
+        flash("Your password has been updated! You can now log in.", "success")
+        return redirect(url_for("login"))
+
+    return render_template("reset_password.html", token=token)
+
+
+@app.post("/api/auth/register")
+def api_auth_register():
+    data = request.get_json() or {}
+    role = data.get("role", "").strip().title()
+    name = data.get("name", "").strip()
+    email = data.get("email", "").strip().lower()
+    password = data.get("password", "")
+    gender = data.get("gender", "").strip()
+    extra = data.get("extra", "").strip()
+    contact = data.get("contact", "").strip()
+
+    if role not in {"Student", "Owner"}:
+        return jsonify({"error": "Select a valid role."}), 400
+
+    if not all([name, email, password, gender, contact]):
+        return jsonify({"error": "Please fill all required registration fields."}), 400
+
+    if "@" not in email:
+        return jsonify({"error": "Please enter a valid email address."}), 400
+
+    if len(password) < 6:
+        return jsonify({"error": "Password must be at least 6 characters."}), 400
+
+    if not is_digits_10(contact):
+        return jsonify({"error": "Contact number must be exactly 10 digits."}), 400
+
+    if role == "Student" and not extra:
+        return jsonify({"error": "College name is required for students."}), 400
+
+    if role == "Owner" and not extra:
+        extra = "PG Owner"
+
+    db = get_db()
+    existing = db.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
+    if existing:
+        return jsonify({"error": "Email is already registered. Please login instead."}), 400
+
+    db.execute(
+        """
+        INSERT INTO users (role, name, email, password_hash, gender, extra, contact, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (role, name, email, generate_password_hash(password), gender, extra, contact, utc_now_str()),
+    )
+    db.commit()
+
+    return jsonify({"message": f"{role} account created successfully. Please login."})
+
+
+@app.post("/api/auth/login")
+def api_auth_login():
+    data = request.get_json() or {}
+    role = data.get("role", "").strip().title()
+    email = data.get("email", "").strip().lower()
+    password = data.get("password", "")
+
+    if role not in {"Student", "Owner"}:
+        return jsonify({"error": "Select a valid login role."}), 400
+
+    db = get_db()
+    user = db.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+
+    if user is None or not check_password_hash(user["password_hash"], password):
+        return jsonify({"error": "Invalid email or password."}), 401
+
+    if user["role"] != role:
+        return jsonify({"error": f"This account is registered as {user['role']}."}), 401
+
+    session.clear()
+    session["user_id"] = user["id"]
+
+    return jsonify({
+        "message": "Login successful.",
+        "user": {
+            "id": user["id"],
+            "role": user["role"],
+            "name": user["name"],
+            "email": user["email"]
+        }
+    })
+
+
+@app.get("/api/auth/me")
+def api_auth_me():
+    if g.user:
+        return jsonify({
+            "user": {
+                "id": g.user["id"],
+                "role": g.user["role"],
+                "name": g.user["name"],
+                "email": g.user["email"]
+            }
+        })
+    return jsonify({"user": None}), 401
+
+
+@app.post("/api/auth/logout")
+def api_auth_logout():
+    session.clear()
+    return jsonify({"message": "Logged out successfully."})
+
+
 @app.route("/profile")
 @app.route("/profile.html")
 @login_required
@@ -1590,6 +1813,39 @@ def home():
         pgs=pgs,
     )
 
+
+@app.route("/api/pgs")
+def api_pgs():
+    query = request.args.get("q", "").strip().lower()
+    pgs: list[dict[str, Any]] = []
+
+    if query:
+        db = get_db()
+        conditions = ["(lower(p.area) LIKE ? OR lower(p.city) LIKE ?)"]
+        like_value = f"%{query}%"
+        params: list[Any] = [like_value, like_value]
+
+        if g.user and g.user["role"] == "Student":
+            student_gender = (g.user["gender"] or "").strip().lower()
+            if student_gender in {"male", "female"}:
+                conditions.append("lower(p.gender) = ?")
+                params.append(student_gender)
+
+        where_sql = f"WHERE {' AND '.join(conditions)}"
+
+        rows = db.execute(
+            f"""
+            SELECT p.*, COALESCE(u.name, '') AS owner_name, COALESCE(u.email, '') AS owner_email
+            FROM pgs p
+            LEFT JOIN users u ON u.id = p.owner_id
+            {where_sql}
+            ORDER BY p.updated_at DESC, p.id DESC
+            """,
+            params,
+        ).fetchall()
+        pgs = [pg_row_to_dict(row) for row in rows]
+
+    return jsonify({"pgs": pgs, "query": query})
 
 @app.route("/pg/<int:pg_id>", methods=["GET", "POST"])
 @login_required
@@ -2359,6 +2615,31 @@ def student_friendly():
     return render_template("student_friendly.html")
 
 
+@app.route("/business-friendly")
+@app.route("/business-friendly.html")
+def business_friendly():
+    return render_template(
+        "simple_feature.html",
+        page_title="Business Services",
+        hero_title="🏠 Business Services",
+        hero_subtitle="Connect with students and grow your business with PG Buddy",
+        cards=[
+            {
+                "title": "Reach Nearby Students",
+                "text": "Promote local mess, laundry, gym, medical, and study services directly to PG residents.",
+            },
+            {
+                "title": "City-Wise Discovery",
+                "text": "Make it easy for students to find trusted daily essentials near their enrolled PG.",
+            },
+            {
+                "title": "Direct Contact",
+                "text": "Share verified business details, distance, and phone numbers without middlemen.",
+            },
+        ],
+    )
+
+
 @app.route("/student-help-details")
 @app.route("/student-help-details.html")
 def student_help_details():
@@ -2517,6 +2798,19 @@ def easy_communication():
 @app.route("/reset-local-data.html")
 def reset_local_data():
     return render_template("reset_local_data.html")
+
+
+@app.post("/reset-local-data/users")
+def reset_all_users_data():
+    confirmation = request.form.get("confirmation", "").strip().upper()
+    if confirmation != "DELETE USERS":
+        flash("Please type DELETE USERS exactly to confirm.", "error")
+        return redirect(url_for("reset_local_data"))
+
+    deleted_users = delete_all_saved_user_data()
+    session.clear()
+    flash(f"Deleted all saved user data successfully. Removed {deleted_users} user account(s).", "success")
+    return redirect(url_for("reset_local_data"))
 
 
 @app.errorhandler(404)

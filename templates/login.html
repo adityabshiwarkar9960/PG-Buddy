@@ -35,6 +35,8 @@
             <input name="password" type="password" placeholder="Password" required>
             <button type="submit">Login</button>
         </form>
+        <p style="margin-top: 10px; margin-bottom: 5px;"><a href="{{ url_for('forgot_password') }}"
+                style="color: #6c757d; font-size: 0.9em; text-decoration: none;">Forgot Password?</a></p>
         <p><a href="#" onclick="goBackToLoginRole(event)">Back</a></p>
     </div>
 
@@ -46,6 +48,8 @@
             <input name="password" type="password" placeholder="Password" required>
             <button type="submit">Login</button>
         </form>
+        <p style="margin-top: 10px; margin-bottom: 5px;"><a href="{{ url_for('forgot_password') }}"
+                style="color: #6c757d; font-size: 0.9em; text-decoration: none;">Forgot Password?</a></p>
         <p><a href="#" onclick="goBackToLoginRole(event)">Back</a></p>
     </div>
 
@@ -93,50 +97,50 @@
 
 {% block extra_js %}
 <script>
-function showOnly(id) {
-    const ids = [
-        "actionBox", "loginRoleBox", "registerRoleBox",
-        "studentLoginBox", "ownerLoginBox", "studentRegisterBox", "ownerRegisterBox"
-    ];
-    ids.forEach((item) => {
-        const el = document.getElementById(item);
-        if (!el) return;
-        if (item === id) {
-            el.classList.remove("hidden");
-        } else {
-            el.classList.add("hidden");
-        }
-    });
-}
+    function showOnly(id) {
+        const ids = [
+            "actionBox", "loginRoleBox", "registerRoleBox",
+            "studentLoginBox", "ownerLoginBox", "studentRegisterBox", "ownerRegisterBox"
+        ];
+        ids.forEach((item) => {
+            const el = document.getElementById(item);
+            if (!el) return;
+            if (item === id) {
+                el.classList.remove("hidden");
+            } else {
+                el.classList.add("hidden");
+            }
+        });
+    }
 
-function selectAction(action) {
-    if (action === "login") showOnly("loginRoleBox");
-    if (action === "register") showOnly("registerRoleBox");
-}
+    function selectAction(action) {
+        if (action === "login") showOnly("loginRoleBox");
+        if (action === "register") showOnly("registerRoleBox");
+    }
 
-function selectLoginRole(role) {
-    if (role === "student") showOnly("studentLoginBox");
-    if (role === "owner") showOnly("ownerLoginBox");
-}
+    function selectLoginRole(role) {
+        if (role === "student") showOnly("studentLoginBox");
+        if (role === "owner") showOnly("ownerLoginBox");
+    }
 
-function selectRegisterRole(role) {
-    if (role === "student") showOnly("studentRegisterBox");
-    if (role === "owner") showOnly("ownerRegisterBox");
-}
+    function selectRegisterRole(role) {
+        if (role === "student") showOnly("studentRegisterBox");
+        if (role === "owner") showOnly("ownerRegisterBox");
+    }
 
-function goBackToAction(event) {
-    event.preventDefault();
-    showOnly("actionBox");
-}
+    function goBackToAction(event) {
+        event.preventDefault();
+        showOnly("actionBox");
+    }
 
-function goBackToLoginRole(event) {
-    event.preventDefault();
-    showOnly("loginRoleBox");
-}
+    function goBackToLoginRole(event) {
+        event.preventDefault();
+        showOnly("loginRoleBox");
+    }
 
-function goBackToRegisterRole(event) {
-    event.preventDefault();
-    showOnly("registerRoleBox");
-}
+    function goBackToRegisterRole(event) {
+        event.preventDefault();
+        showOnly("registerRoleBox");
+    }
 </script>
 {% endblock %}
