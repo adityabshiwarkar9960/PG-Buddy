@@ -10,6 +10,8 @@ echo "Environment variables:"
 echo "  PORT=${PORT:-<not set>}"
 echo "  FLASK_DEBUG=${FLASK_DEBUG:-<not set>}"
 echo "  PG_BUDDY_SECRET=${PG_BUDDY_SECRET:+<set>}"
+echo "  MONGO_URI=${MONGO_URI:+<set>}"
+echo "  MONGO_DB_NAME=${MONGO_DB_NAME:-<not set>}"
 
 if [ -z "${PORT:-}" ]; then
   echo "PORT not set, defaulting to 5000"
