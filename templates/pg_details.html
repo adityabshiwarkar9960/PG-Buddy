@@ -24,6 +24,66 @@
         font-size: 14px;
         color: #666;
     }
+
+    .map-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 12px;
+        justify-content: center;
+    }
+
+    .start-location-btn {
+        background: #2980b9;
+        color: #fff;
+        border: none;
+        border-radius: 8px;
+        padding: 10px 16px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background 0.2s ease;
+    }
+
+    .start-location-btn:hover {
+        background: #1f6391;
+    }
+
+    .start-location-btn:disabled {
+        background: #7faed0;
+        cursor: not-allowed;
+    }
+
+    .maps-link-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: #eaf4fb;
+        color: #1f6391;
+        border: 1px solid #b9d9ef;
+        border-radius: 8px;
+        padding: 10px 16px;
+        font-size: 14px;
+        font-weight: 600;
+        text-decoration: none;
+        transition: background 0.2s ease;
+    }
+
+    .maps-link-btn:hover {
+        background: #d7ecfa;
+    }
+
+    .route-status {
+        margin-top: 8px;
+        font-size: 13px;
+        color: #555;
+        text-align: center;
+        min-height: 18px;
+    }
+
+    .route-status.error {
+        color: #b03a2e;
+    }
 </style>
 {% endblock %}
 
@@ -52,8 +112,17 @@
 
         {% if pg.lat is not none and pg.lng is not none %}
         <p><strong>Coordinates:</strong> {{ pg.lat }}, {{ pg.lng }}</p>
-        <div id="pgMap" data-lat="{{ pg.lat }}" data-lng="{{ pg.lng }}"
-            style="height: 250px; margin-top: 12px; border-radius: 8px;"></div>
+        <div id="pgMap" data-lat="{{ pg.lat }}" data-lng="{{ pg.lng }}" data-pg-name="{{ pg.name }}"
+            style="height: 280px; margin-top: 12px; border-radius: 8px;"></div>
+        <div class="map-actions">
+            <button type="button" id="startLocationBtn" class="start-location-btn">Start Location</button>
+            <a id="openGoogleMapsLink"
+                class="maps-link-btn"
+                href="https://www.google.com/maps/dir/?api=1&destination={{ pg.lat }},{{ pg.lng }}"
+                target="_blank"
+                rel="noopener noreferrer">Open in Google Maps</a>
+        </div>
+        <p id="routeStatus" class="route-status"></p>
         {% else %}
         <p class="info-note">Map coordinates are not available for this PG.</p>
         {% endif %}
@@ -94,11 +163,134 @@
 <script>
     const mapElement = document.getElementById("pgMap");
     if (mapElement) {
-        const lat = Number(mapElement.dataset.lat || "0");
-        const lng = Number(mapElement.dataset.lng || "0");
-        const map = L.map(mapElement).setView([lat, lng], 15);
+        const pgLat = Number(mapElement.dataset.lat || "0");
+        const pgLng = Number(mapElement.dataset.lng || "0");
+        const pgName = mapElement.dataset.pgName || "Selected PG";
+
+        const map = L.map(mapElement).setView([pgLat, pgLng], 15);
         L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map);
-        L.marker([lat, lng]).addTo(map);
+        const pgMarker = L.marker([pgLat, pgLng]).addTo(map).bindPopup(`<strong>${pgName}</strong>`);
+
+        setTimeout(() => {
+            map.invalidateSize();
+            map.setView([pgLat, pgLng], 15);
+        }, 120);
+
+        let userMarker = null;
+        let routeLayer = null;
+
+        const startBtn = document.getElementById("startLocationBtn");
+        const statusEl = document.getElementById("routeStatus");
+        const googleMapsLink = document.getElementById("openGoogleMapsLink");
+
+        function setStatus(text, isError = false) {
+            if (!statusEl) return;
+            statusEl.textContent = text;
+            statusEl.classList.toggle("error", isError);
+        }
+
+        function haversineKm(lat1, lng1, lat2, lng2) {
+            const toRad = (deg) => (deg * Math.PI) / 180;
+            const earthRadiusKm = 6371;
+            const dLat = toRad(lat2 - lat1);
+            const dLng = toRad(lng2 - lng1);
+            const a =
+                Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+                Math.sin(dLng / 2) * Math.sin(dLng / 2);
+            return earthRadiusKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+
+        async function drawRoute(userLat, userLng) {
+            if (userMarker) {
+                map.removeLayer(userMarker);
+            }
+            if (routeLayer) {
+                map.removeLayer(routeLayer);
+            }
+
+            userMarker = L.circleMarker([userLat, userLng], {
+                radius: 8,
+                color: "#1e8449",
+                weight: 3,
+                fillColor: "#2ecc71",
+                fillOpacity: 0.9,
+            }).addTo(map).bindPopup("<strong>Your Current Location</strong>");
+
+            if (googleMapsLink) {
+                googleMapsLink.href = `https://www.google.com/maps/dir/?api=1&origin=${userLat},${userLng}&destination=${pgLat},${pgLng}`;
+            }
+
+            try {
+                const url = `https://router.project-osrm.org/route/v1/driving/${userLng},${userLat};${pgLng},${pgLat}?overview=full&geometries=geojson`;
+                const response = await fetch(url);
+                if (!response.ok) throw new Error("Routing service unavailable");
+                const data = await response.json();
+                const route = data.routes && data.routes[0];
+                if (!route || !route.geometry) throw new Error("No route found");
+
+                routeLayer = L.geoJSON(route.geometry, {
+                    style: { color: "#2980b9", weight: 5, opacity: 0.85 },
+                }).addTo(map);
+
+                const distanceKm = (route.distance / 1000).toFixed(2);
+                const durationMin = Math.max(1, Math.round(route.duration / 60));
+                setStatus(`Route from your location to ${pgName}: ${distanceKm} km (approx. ${durationMin} min drive).`);
+
+                const bounds = routeLayer.getBounds().extend([userLat, userLng]).extend([pgLat, pgLng]);
+                map.fitBounds(bounds, { padding: [35, 35] });
+            } catch (_err) {
+                routeLayer = L.polyline(
+                    [[userLat, userLng], [pgLat, pgLng]],
+                    { color: "#2980b9", weight: 4, dashArray: "8, 8", opacity: 0.85 }
+                ).addTo(map);
+
+                const straightKm = haversineKm(userLat, userLng, pgLat, pgLng).toFixed(2);
+                setStatus(`Showing direct path (~${straightKm} km). Use "Open in Google Maps" for road directions.`);
+
+                map.fitBounds([[userLat, userLng], [pgLat, pgLng]], { padding: [40, 40] });
+            }
+
+            userMarker.openPopup();
+            pgMarker.bindPopup(`<strong>${pgName}</strong>`);
+        }
+
+        if (startBtn) {
+            startBtn.addEventListener("click", () => {
+                if (!navigator.geolocation) {
+                    setStatus("Geolocation is not supported by your browser.", true);
+                    return;
+                }
+
+                startBtn.disabled = true;
+                startBtn.textContent = "Locating...";
+                setStatus("Finding your current location...");
+
+                navigator.geolocation.getCurrentPosition(
+                    async (position) => {
+                        const userLat = position.coords.latitude;
+                        const userLng = position.coords.longitude;
+                        await drawRoute(userLat, userLng);
+                        startBtn.disabled = false;
+                        startBtn.textContent = "Update Location";
+                    },
+                    (error) => {
+                        let msg = "Unable to access your location.";
+                        if (error.code === error.PERMISSION_DENIED) {
+                            msg = "Location permission denied. Please allow location access in your browser.";
+                        } else if (error.code === error.POSITION_UNAVAILABLE) {
+                            msg = "Current location is unavailable. Please turn on GPS/location services.";
+                        } else if (error.code === error.TIMEOUT) {
+                            msg = "Location request timed out. Please try again.";
+                        }
+                        setStatus(msg, true);
+                        startBtn.disabled = false;
+                        startBtn.textContent = "Start Location";
+                    },
+                    { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+                );
+            });
+        }
     }
 </script>
 {% endif %}
