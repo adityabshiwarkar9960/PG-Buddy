@@ -2,8 +2,10 @@ from __future__ import annotations
 import json
 import os
 import re
+import smtplib
 import uuid
 from datetime import datetime
+from email.message import EmailMessage
 from functools import wraps
 from pathlib import Path
 from typing import Any
@@ -255,13 +257,66 @@ def verify_reset_token(token: str, expiration: int = 3600) -> tuple[str | None, 
         return None, None
 
 
-def send_reset_email(to_email: str, reset_url: str) -> None:
-    # In a real application, you would configure SMTP credentials here.
-    # For now, we mock the email by printing it to the console.
-    print(f"\n--- MOCK EMAIL TO: {to_email} ---")
-    print(f"Subject: PG Buddy - Password Reset Request")
-    print(f"Click the link below to reset your password:\n{reset_url}")
-    print("----------------------------------\n")
+def send_reset_email(to_email: str, reset_url: str) -> bool:
+    smtp_host = os.environ.get("SMTP_HOST", "smtp.gmail.com").strip()
+    smtp_port = parse_int(os.environ.get("SMTP_PORT", "587").strip(), min_value=1) or 587
+    smtp_user = os.environ.get("SMTP_USER", "").strip()
+    smtp_password = os.environ.get("SMTP_PASSWORD", "").strip()
+    smtp_from = os.environ.get("SMTP_FROM", "").strip() or smtp_user
+
+    if not smtp_user or not smtp_password:
+        print("\n[WARNING] SMTP_USER / SMTP_PASSWORD not set in .env — email not sent over SMTP.")
+        print(f"--- MOCK RESET EMAIL TO: {to_email} ---")
+        print(f"Reset link (expires in 1 hour):\n{reset_url}")
+        print("------------------------------------------\n")
+        return False
+
+    msg = EmailMessage()
+    msg["Subject"] = "PG Buddy - Password Reset Request"
+    msg["From"] = smtp_from
+    msg["To"] = to_email
+    msg.set_content(
+        f"Hello,\n\n"
+        f"We received a request to reset your PG Buddy password.\n"
+        f"Click the link below to create a new password (valid for 1 hour, single use):\n\n"
+        f"{reset_url}\n\n"
+        f"If you did not request this, you can safely ignore this email.\n\n"
+        f"- PG Buddy Team"
+    )
+    msg.add_alternative(
+        f"""
+        <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px;">
+            <h2 style="color: #2980b9; margin-top: 0;">PG Buddy Password Reset</h2>
+            <p style="color: #2c3e50;">We received a request to reset your password.</p>
+            <p style="margin: 24px 0;">
+                <a href="{reset_url}" style="background: #2980b9; color: #fff; padding: 12px 22px; border-radius: 8px; text-decoration: none; font-weight: 600;">
+                    Reset Password
+                </a>
+            </p>
+            <p style="color: #64748b; font-size: 13px;">This link expires in 1 hour and can only be used once.</p>
+            <p style="color: #64748b; font-size: 13px;">If the button doesn't work, copy and paste this URL:<br>{reset_url}</p>
+        </div>
+        """,
+        subtype="html",
+    )
+
+    try:
+        if smtp_port == 465:
+            with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=15) as server:
+                server.login(smtp_user, smtp_password)
+                server.send_message(msg)
+        else:
+            with smtplib.SMTP(smtp_host, smtp_port, timeout=15) as server:
+                server.ehlo()
+                server.starttls()
+                server.ehlo()
+                server.login(smtp_user, smtp_password)
+                server.send_message(msg)
+        return True
+    except Exception as exc:
+        print(f"[ERROR] Failed to send reset email to {to_email}: {exc}")
+        print(f"Fallback reset link: {reset_url}")
+        return False
 
 
 ADMIN_RESOURCE_CATEGORIES = [
