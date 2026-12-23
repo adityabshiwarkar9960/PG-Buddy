@@ -1,0 +1,1068 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PG Buddy | Admin Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+</head>
+<body>
+<div class="admin-shell">
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-brand">
+            <div class="brand-title">PG <span>Buddy</span></div>
+            <button type="button" class="sidebar-toggle" id="sidebarToggle" title="Toggle Sidebar">☰</button>
+        </div>
+        <nav class="sidebar-nav">
+            <button type="button" class="nav-item active" data-section="overview"><span class="nav-icon">📊</span><span class="nav-label">Overview</span></button>
+            <button type="button" class="nav-item" data-section="pgs"><span class="nav-icon">🏠</span><span class="nav-label">PG Management</span></button>
+            <button type="button" class="nav-item" data-section="students"><span class="nav-icon">🎓</span><span class="nav-label">Students</span></button>
+            <button type="button" class="nav-item" data-section="owners"><span class="nav-icon">🧑‍💼</span><span class="nav-label">PG Owners</span></button>
+            <button type="button" class="nav-item" data-section="resources"><span class="nav-icon">🗺️</span><span class="nav-label">Nearby Resources</span></button>
+            <button type="button" class="nav-item" data-section="messages"><span class="nav-icon">💬</span><span class="nav-label">Direct Messages</span></button>
+            <button type="button" class="nav-item" data-section="complaints"><span class="nav-icon">📝</span><span class="nav-label">Complaints & Feedback</span></button>
+        </nav>
+        <div class="sidebar-footer">
+            <a href="{{ url_for('index') }}" class="nav-item"><span class="nav-icon">🌐</span><span class="nav-label">View Website</span></a>
+            <a href="{{ url_for('admin_logout') }}" class="nav-item" style="color:#fca5a5;"><span class="nav-icon">🚪</span><span class="nav-label">Logout</span></a>
+        </div>
+    </aside>
+
+    <div class="admin-main">
+        <header class="topbar">
+            <div class="topbar-left">
+                <button type="button" class="mobile-menu-btn" id="mobileMenuBtn">☰</button>
+                <div class="topbar-title" id="topbarTitle">Dashboard Overview</div>
+            </div>
+            <div class="topbar-right">
+                <button type="button" class="notif-btn" id="notifBellBtn" title="Pending Approvals & Complaints">
+                    🔔 <span class="notif-badge" id="notifBadge">0</span>
+                </button>
+                <div class="admin-profile-chip">
+                    <span class="admin-avatar">{{ (admin.name or 'A')[0]|upper }}</span>
+                    <div>
+                        <div style="font-weight:600; line-height:1.1;">{{ admin.name or 'Admin' }}</div>
+                        <div style="font-size:11px; color:#64748b;">{{ admin.email }}</div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <main class="content">
+            <!-- A. OVERVIEW -->
+            <section class="section active" id="section-overview">
+                <div class="stats-grid" id="statsGrid"></div>
+                <div class="charts-grid">
+                    <div class="panel-card">
+                        <div class="panel-header"><h3>PG Approval Status</h3></div>
+                        <canvas id="pgStatusChart" height="220"></canvas>
+                    </div>
+                    <div class="panel-card">
+                        <div class="panel-header"><h3>Complaints & Feedback Status</h3></div>
+                        <canvas id="complaintsChart" height="220"></canvas>
+                    </div>
+                </div>
+                <div class="charts-grid">
+                    <div class="panel-card">
+                        <div class="panel-header">
+                            <h3>Pending PG Approvals</h3>
+                            <button type="button" class="btn btn-ghost btn-sm" onclick="switchSection('pgs')">View All</button>
+                        </div>
+                        <div class="table-wrap" id="recentPendingPGs"></div>
+                    </div>
+                    <div class="panel-card">
+                        <div class="panel-header">
+                            <h3>Recent Complaints & Feedback</h3>
+                            <button type="button" class="btn btn-ghost btn-sm" onclick="switchSection('complaints')">View All</button>
+                        </div>
+                        <div class="table-wrap" id="recentComplaintsTable"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- B. PG MANAGEMENT -->
+            <section class="section" id="section-pgs">
+                <div class="panel-card">
+                    <div class="panel-header">
+                        <h3>All PG Listings</h3>
+                        <div class="filters-row">
+                            <input type="text" id="pgSearchInput" class="input" placeholder="Search name, area, city...">
+                            <input type="text" id="pgOwnerFilter" class="input" placeholder="Filter by owner...">
+                            <select id="pgStatusFilter" class="select">
+                                <option value="">All Statuses</option>
+                                <option value="Approved">Approved</option>
+                                <option value="Pending">Pending</option>
+                                <option value="Rejected">Rejected</option>
+                            </select>
+                            <button type="button" class="btn btn-primary" onclick="openPGModal()">+ Add PG</button>
+                        </div>
+                    </div>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>ID</th><th>PG</th><th>Owner</th><th>Location</th><th>Rent</th>
+                                    <th>Seats</th><th>Enrolled</th><th>Resources</th><th>Status</th><th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="pgsTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- C. STUDENTS -->
+            <section class="section" id="section-students">
+                <div class="panel-card">
+                    <div class="panel-header">
+                        <h3>Student Management</h3>
+                        <div class="filters-row">
+                            <input type="text" id="studentSearchInput" class="input" placeholder="Search name, email, college...">
+                        </div>
+                    </div>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>ID</th><th>Name</th><th>Email</th><th>Contact</th><th>College</th>
+                                    <th>Enrolled PG</th><th>Complaints</th><th>Status</th><th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="studentsTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- PG OWNERS -->
+            <section class="section" id="section-owners">
+                <div class="panel-card">
+                    <div class="panel-header">
+                        <h3>PG Owner Management</h3>
+                        <div class="filters-row">
+                            <input type="text" id="ownerSearchInput" class="input" placeholder="Search name, email, contact...">
+                        </div>
+                    </div>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>ID</th><th>Name</th><th>Email</th><th>Contact</th><th>PGs Owned</th><th>Status</th><th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="ownersTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- D. NEARBY RESOURCES -->
+            <section class="section" id="section-resources">
+                <div class="panel-card">
+                    <div class="panel-header">
+                        <h3>Nearby Resources Management</h3>
+                        <div class="filters-row">
+                            <select id="resourcePGFilter" class="select"><option value="">All PGs</option></select>
+                            <select id="resourceCategoryFilter" class="select">
+                                <option value="">All Categories</option>
+                                {% for cat in resource_categories %}
+                                <option value="{{ cat }}">{{ cat }}</option>
+                                {% endfor %}
+                            </select>
+                            <input type="text" id="resourceSearchInput" class="input" placeholder="Search resource...">
+                            <button type="button" class="btn btn-primary" onclick="openResourceModal()">+ Add Resource</button>
+                        </div>
+                    </div>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>ID</th><th>PG</th><th>Resource Name</th><th>Category</th>
+                                    <th>Distance</th><th>Address</th><th>Contact</th><th>Map</th><th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="resourcesTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- E. DIRECT MESSAGING -->
+            <section class="section" id="section-messages">
+                <div class="messaging-layout">
+                    <div class="panel-card" style="margin-bottom:0;">
+                        <h3 style="margin-bottom:10px;">Users</h3>
+                        <input type="text" id="msgUserSearch" class="input" style="width:100%;" placeholder="Search name or email...">
+                        <div class="users-list" id="msgUsersList"></div>
+                    </div>
+                    <div class="panel-card chat-box" style="margin-bottom:0;">
+                        <div class="panel-header">
+                            <h3 id="chatHeaderTitle">Select a user to open conversation</h3>
+                            <span id="chatHeaderRole" class="badge badge-progress" style="display:none;"></span>
+                        </div>
+                        <div class="chat-history" id="chatHistory">
+                            <div style="color:#64748b; text-align:center; margin:auto;">Choose a student or PG owner from the left to view history and send a direct message.</div>
+                        </div>
+                        <form id="directMessageForm">
+                            <div class="form-grid" style="margin-bottom:8px;">
+                                <input type="text" id="msgSubject" class="input" placeholder="Subject (optional)">
+                                <label style="display:flex; align-items:center; gap:6px; font-size:13px;">
+                                    <input type="checkbox" id="msgIsAnnouncement"> Mark as important announcement
+                                </label>
+                            </div>
+                            <div style="display:flex; gap:10px;">
+                                <input type="text" id="msgBody" class="input" style="flex:1;" placeholder="Write a message to this user only..." required>
+                                <button type="submit" class="btn btn-primary">Send</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </section>
+
+            <!-- F. COMPLAINTS & FEEDBACK -->
+            <section class="section" id="section-complaints">
+                <div class="panel-card">
+                    <div class="panel-header">
+                        <h3>Complaints & Feedback</h3>
+                        <div class="filters-row">
+                            <select id="complaintTypeFilter" class="select">
+                                <option value="">All Types</option>
+                                <option value="Complaint">Complaint</option>
+                                <option value="Feedback">Feedback</option>
+                            </select>
+                            <select id="complaintStatusFilter" class="select">
+                                <option value="">All Statuses</option>
+                                <option value="Pending">Pending</option>
+                                <option value="In Progress">In Progress</option>
+                                <option value="Resolved">Resolved</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>ID</th><th>Type</th><th>User</th><th>PG</th><th>Message</th><th>Status</th><th>Date</th><th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="complaintsTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+</div>
+
+<!-- MODALS -->
+<div class="modal-backdrop" id="pgModal">
+    <div class="modal">
+        <div class="modal-header">
+            <h3 id="pgModalTitle">Add PG Listing</h3>
+            <button type="button" class="modal-close" onclick="closeModal('pgModal')">&times;</button>
+        </div>
+        <form id="pgForm">
+            <input type="hidden" id="pgIdField">
+            <div class="form-grid">
+                <div class="form-group"><label>PG Name *</label><input id="pgName" class="input" required></div>
+                <div class="form-group"><label>Gender *</label><select id="pgGender" class="select"><option value="Male">Male</option><option value="Female">Female</option></select></div>
+                <div class="form-group"><label>Area *</label><input id="pgArea" class="input" required></div>
+                <div class="form-group"><label>City *</label><input id="pgCity" class="input" required></div>
+                <div class="form-group"><label>Monthly Rent (₹) *</label><input id="pgRent" type="number" min="1" class="input" required></div>
+                <div class="form-group"><label>Vacant Seats *</label><input id="pgSeats" type="number" min="0" class="input" required></div>
+                <div class="form-group"><label>Warden Contact</label><input id="pgWarden" class="input" maxlength="10"></div>
+                <div class="form-group"><label>Owner Contact</label><input id="pgOwnerContact" class="input" maxlength="10"></div>
+                <div class="form-group"><label>Latitude</label><input id="pgLat" class="input" placeholder="21.20609"></div>
+                <div class="form-group"><label>Longitude</label><input id="pgLng" class="input" placeholder="78.990835"></div>
+                <div class="form-group"><label>Approval Status</label><select id="pgApproval" class="select"><option value="Approved">Approved</option><option value="Pending">Pending</option><option value="Rejected">Rejected</option></select></div>
+                <div class="form-group"><label>Facilities</label><input id="pgFacilities" class="input" placeholder="WiFi, Food, Laundry"></div>
+                <div class="form-group full"><label>Admin Note</label><input id="pgAdminNote" class="input" placeholder="Optional note for owner"></div>
+            </div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-ghost" onclick="closeModal('pgModal')">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save PG</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal-backdrop" id="resourceModal">
+    <div class="modal">
+        <div class="modal-header">
+            <h3 id="resourceModalTitle">Add Nearby Resource</h3>
+            <button type="button" class="modal-close" onclick="closeModal('resourceModal')">&times;</button>
+        </div>
+        <form id="resourceForm">
+            <input type="hidden" id="resIdField">
+            <div class="form-grid">
+                <div class="form-group full"><label>Assign to PG *</label><select id="resPgId" class="select" required></select></div>
+                <div class="form-group"><label>Resource Name *</label><input id="resName" class="input" required></div>
+                <div class="form-group"><label>Category *</label>
+                    <select id="resCategory" class="select" required>
+                        {% for cat in resource_categories %}
+                        <option value="{{ cat }}">{{ cat }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group"><label>Distance from PG *</label><input id="resDistance" class="input" placeholder="e.g. 450 m / 1.2 km" required></div>
+                <div class="form-group"><label>Contact Number (optional, 10 digits)</label><input id="resContact" type="tel" class="input" maxlength="10" inputmode="numeric" pattern="[0-9]{10}" placeholder="10-digit number" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10)"></div>
+                <div class="form-group full"><label>Address *</label><input id="resAddress" class="input" required></div>
+                <div class="form-group full"><label>Google Maps URL (optional)</label><input id="resMapsUrl" class="input" placeholder="https://maps.google.com/?q=..."></div>
+                <div class="form-group"><label>Latitude (click map below)</label><input id="resLat" class="input" placeholder="21.20609"></div>
+                <div class="form-group"><label>Longitude (click map below)</label><input id="resLng" class="input" placeholder="78.990835"></div>
+                <div class="form-group full">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                        <label style="margin:0;">Pick Store Location on Map</label>
+                        <button type="button" class="btn btn-ghost btn-sm" id="resUseMyLocBtn">📍 Use My Location</button>
+                    </div>
+                    <div id="resMap" style="height:220px; border-radius:10px; border:1px solid #e2e8f0;"></div>
+                </div>
+                <div class="form-group full"><label>Description (optional)</label><textarea id="resDesc" class="textarea" rows="2"></textarea></div>
+            </div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-ghost" onclick="closeModal('resourceModal')">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save Resource</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal-backdrop" id="studentModal">
+    <div class="modal">
+        <div class="modal-header">
+            <h3>Edit Student</h3>
+            <button type="button" class="modal-close" onclick="closeModal('studentModal')">&times;</button>
+        </div>
+        <form id="studentEditForm">
+            <input type="hidden" id="stuIdField">
+            <div class="form-grid">
+                <div class="form-group"><label>Full Name *</label><input id="stuName" class="input" required></div>
+                <div class="form-group"><label>Contact *</label><input id="stuContact" class="input" maxlength="10" required></div>
+                <div class="form-group"><label>Gender</label><select id="stuGender" class="select"><option value="Male">Male</option><option value="Female">Female</option><option value="Other">Other</option></select></div>
+                <div class="form-group"><label>College</label><input id="stuCollege" class="input"></div>
+            </div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-ghost" onclick="closeModal('studentModal')">Cancel</button>
+                <button type="submit" class="btn btn-primary">Update Student</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal-backdrop" id="complaintModal">
+    <div class="modal">
+        <div class="modal-header">
+            <h3>Complaint / Feedback Details</h3>
+            <button type="button" class="modal-close" onclick="closeModal('complaintModal')">&times;</button>
+        </div>
+        <div id="complaintDetailsBody" style="margin-bottom:14px; font-size:14px;"></div>
+        <form id="complaintUpdateForm">
+            <input type="hidden" id="compIdField">
+            <div class="form-group" style="margin-bottom:10px;">
+                <label>Status</label>
+                <select id="compStatus" class="select">
+                    <option value="Pending">Pending</option>
+                    <option value="In Progress">In Progress</option>
+                    <option value="Resolved">Resolved</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Response to User</label>
+                <textarea id="compResponse" class="textarea" rows="3" placeholder="Write response (sent to user's Direct Messages)..."></textarea>
+            </div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-ghost" onclick="closeModal('complaintModal')">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save & Notify User</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal-backdrop" id="infoModal">
+    <div class="modal">
+        <div class="modal-header">
+            <h3 id="infoModalTitle">Details</h3>
+            <button type="button" class="modal-close" onclick="closeModal('infoModal')">&times;</button>
+        </div>
+        <div id="infoModalBody"></div>
+        <div class="modal-actions">
+            <button type="button" class="btn btn-primary" onclick="closeModal('infoModal')">Close</button>
+        </div>
+    </div>
+</div>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<script>
+const SECTION_TITLES = {
+    overview: "Dashboard Overview",
+    pgs: "PG Management",
+    students: "Student Management",
+    owners: "PG Owner Management",
+    resources: "Nearby Resources Management",
+    messages: "Direct Messaging System",
+    complaints: "Complaint & Feedback Management",
+};
+
+let allPGsCache = [];
+let pgStatusChart = null;
+let complaintsChart = null;
+let selectedChatUser = null;
+
+function esc(v) {
+    return String(v ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+
+function toast(msg, type = "success") {
+    const el = document.createElement("div");
+    el.className = `toast ${type}`;
+    el.textContent = msg;
+    document.getElementById("toastContainer").appendChild(el);
+    setTimeout(() => el.remove(), 3500);
+}
+
+async function api(url, opts = {}) {
+    const res = await fetch(url, {
+        headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
+        ...opts,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
+    return data;
+}
+
+function openModal(id) { document.getElementById(id).classList.add("open"); }
+function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+
+function statusBadge(s) {
+    const low = (s || "").toLowerCase();
+    if (low === "approved" || low === "resolved" || low === "active") return `<span class="badge badge-approved">${esc(s)}</span>`;
+    if (low === "in progress") return `<span class="badge badge-progress">${esc(s)}</span>`;
+    if (low === "rejected" || low === "blocked") return `<span class="badge badge-rejected">${esc(s)}</span>`;
+    return `<span class="badge badge-pending">${esc(s || "Pending")}</span>`;
+}
+
+function switchSection(name) {
+    document.querySelectorAll(".section").forEach(s => s.classList.remove("active"));
+    document.querySelectorAll(".nav-item[data-section]").forEach(b => b.classList.remove("active"));
+    document.getElementById(`section-${name}`)?.classList.add("active");
+    document.querySelector(`.nav-item[data-section="${name}"]`)?.classList.add("active");
+    document.getElementById("topbarTitle").textContent = SECTION_TITLES[name] || "Admin Dashboard";
+    document.getElementById("sidebar").classList.remove("mobile-open");
+
+    if (name === "overview") loadOverview();
+    if (name === "pgs") loadPGs();
+    if (name === "students") loadStudents();
+    if (name === "owners") loadOwners();
+    if (name === "resources") { loadPGs().then(() => loadResources()); }
+    if (name === "messages") loadMessagingUsers();
+    if (name === "complaints") loadComplaints();
+}
+
+document.querySelectorAll(".nav-item[data-section]").forEach(btn => {
+    btn.addEventListener("click", () => switchSection(btn.dataset.section));
+});
+document.getElementById("sidebarToggle").addEventListener("click", () => {
+    document.getElementById("sidebar").classList.toggle("collapsed");
+});
+document.getElementById("mobileMenuBtn").addEventListener("click", () => {
+    document.getElementById("sidebar").classList.toggle("mobile-open");
+});
+document.getElementById("notifBellBtn").addEventListener("click", () => switchSection("pgs"));
+
+/* A. OVERVIEW */
+async function loadOverview() {
+    try {
+        const data = await api("/api/admin/overview");
+        const st = data.stats;
+        document.getElementById("notifBadge").textContent = st.notification_count || 0;
+        const cards = [
+            ["Total Students", st.total_students, "🎓"],
+            ["Total PG Owners", st.total_owners, "🧑‍💼"],
+            ["Available PGs", st.total_pgs, "🏠"],
+            ["Enrolled Students", st.total_enrolled, "✅"],
+            ["Nearby Resources", st.total_resources, "🗺️"],
+            ["Pending PG Approvals", st.pending_pg_approvals, "⏳"],
+            ["Complaints & Feedback", st.total_complaints, "📝"],
+        ];
+        document.getElementById("statsGrid").innerHTML = cards.map(([label, val, icon]) => `
+            <div class="stat-card">
+                <div><div class="label">${label}</div><div class="value">${val}</div></div>
+                <div class="stat-icon">${icon}</div>
+            </div>
+        `).join("");
+
+        const pgCtx = document.getElementById("pgStatusChart");
+        if (pgStatusChart) pgStatusChart.destroy();
+        pgStatusChart = new Chart(pgCtx, {
+            type: "doughnut",
+            data: {
+                labels: ["Approved", "Pending", "Rejected"],
+                datasets: [{
+                    data: [data.charts.pg_status.Approved, data.charts.pg_status.Pending, data.charts.pg_status.Rejected],
+                    backgroundColor: ["#27ae60", "#f39c12", "#e74c3c"],
+                }],
+            },
+            options: { responsive: true, plugins: { legend: { position: "bottom" } } },
+        });
+
+        const cCtx = document.getElementById("complaintsChart");
+        if (complaintsChart) complaintsChart.destroy();
+        complaintsChart = new Chart(cCtx, {
+            type: "bar",
+            data: {
+                labels: ["Pending", "In Progress", "Resolved"],
+                datasets: [{
+                    label: "Count",
+                    data: [data.charts.complaints_status.Pending, data.charts.complaints_status["In Progress"], data.charts.complaints_status.Resolved],
+                    backgroundColor: ["#f39c12", "#2980b9", "#27ae60"],
+                    borderRadius: 6,
+                }],
+            },
+            options: { responsive: true, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } },
+        });
+
+        document.getElementById("recentPendingPGs").innerHTML = data.recent_pending_pgs.length
+            ? `<table><thead><tr><th>PG</th><th>City</th><th>Status</th></tr></thead><tbody>
+                ${data.recent_pending_pgs.map(p => `<tr><td>${esc(p.name)}</td><td>${esc(p.city)}</td><td>${statusBadge(p.approval_status)}</td></tr>`).join("")}
+               </tbody></table>`
+            : `<p style="color:#64748b; font-size:13px;">No pending PG approvals.</p>`;
+
+        document.getElementById("recentComplaintsTable").innerHTML = data.recent_complaints.length
+            ? `<table><thead><tr><th>Type</th><th>PG</th><th>Status</th></tr></thead><tbody>
+                ${data.recent_complaints.map(c => `<tr><td>${esc(c.type)}</td><td>${esc(c.pg_name || 'N/A')}</td><td>${statusBadge(c.status)}</td></tr>`).join("")}
+               </tbody></table>`
+            : `<p style="color:#64748b; font-size:13px;">No complaints or feedback yet.</p>`;
+    } catch (e) { toast(e.message, "error"); }
+}
+
+/* B. PG MANAGEMENT */
+async function loadPGs() {
+    const q = document.getElementById("pgSearchInput").value.trim();
+    const owner = document.getElementById("pgOwnerFilter").value.trim();
+    const status = document.getElementById("pgStatusFilter").value;
+    try {
+        const params = new URLSearchParams({ q, owner, status });
+        const data = await api(`/api/admin/pgs?${params}`);
+        allPGsCache = data.pgs;
+        populatePGDropdowns();
+        const body = document.getElementById("pgsTableBody");
+        body.innerHTML = data.pgs.length ? data.pgs.map(pg => `
+            <tr>
+                <td>#${pg.id}</td>
+                <td>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        ${pg.image_urls && pg.image_urls[0] ? `<img class="pg-thumb" src="/static/${esc(pg.image_urls[0])}">` : ""}
+                        <div><strong>${esc(pg.name)}</strong><br><small style="color:#64748b;">${esc(pg.gender)} PG</small></div>
+                    </div>
+                </td>
+                <td>${esc(pg.owner_name)}<br><small style="color:#64748b;">${esc(pg.owner_email)}</small></td>
+                <td>${esc(pg.area)}, ${esc(pg.city)}</td>
+                <td>₹${Number(pg.rent).toLocaleString("en-IN")}</td>
+                <td>${pg.vacant_seats}</td>
+                <td><button type="button" class="btn btn-ghost btn-sm" onclick="viewPGStudents(${pg.id}, '${esc(pg.name)}')">${pg.enrolled_count} student(s)</button></td>
+                <td>${pg.resource_count}</td>
+                <td>${statusBadge(pg.approval_status)}</td>
+                <td class="actions-cell">
+                    ${pg.approval_status !== "Approved" ? `<button class="btn btn-success btn-sm" onclick="setPGApproval(${pg.id}, 'Approved')">Approve</button>` : ""}
+                    ${pg.approval_status !== "Rejected" ? `<button class="btn btn-warning btn-sm" onclick="setPGApproval(${pg.id}, 'Rejected')">Reject</button>` : ""}
+                    <button class="btn btn-primary btn-sm" onclick="editPG(${pg.id})">Edit</button>
+                    <button class="btn btn-danger btn-sm" onclick="deletePG(${pg.id}, '${esc(pg.name)}')">Delete</button>
+                </td>
+            </tr>
+        `).join("") : `<tr><td colspan="10" style="text-align:center; color:#64748b;">No PGs found.</td></tr>`;
+    } catch (e) { toast(e.message, "error"); }
+}
+
+function populatePGDropdowns() {
+    const opts = allPGsCache.map(p => `<option value="${p.id}">${esc(p.name)} (${esc(p.city)})</option>`).join("");
+    const filterEl = document.getElementById("resourcePGFilter");
+    const modalEl = document.getElementById("resPgId");
+    if (filterEl) {
+        const cur = filterEl.value;
+        filterEl.innerHTML = `<option value="">All PGs</option>${opts}`;
+        filterEl.value = cur;
+    }
+    if (modalEl) modalEl.innerHTML = opts;
+}
+
+function openPGModal(pg = null) {
+    document.getElementById("pgModalTitle").textContent = pg ? `Edit PG #${pg.id}` : "Add PG Listing";
+    document.getElementById("pgIdField").value = pg ? pg.id : "";
+    document.getElementById("pgName").value = pg ? pg.name : "";
+    document.getElementById("pgGender").value = pg ? pg.gender : "Male";
+    document.getElementById("pgArea").value = pg ? pg.area : "";
+    document.getElementById("pgCity").value = pg ? pg.city : "";
+    document.getElementById("pgRent").value = pg ? pg.rent : "";
+    document.getElementById("pgSeats").value = pg ? pg.vacant_seats : "0";
+    document.getElementById("pgWarden").value = pg ? (pg.warden_contact || "") : "";
+    document.getElementById("pgOwnerContact").value = pg ? (pg.owner_contact || "") : "";
+    document.getElementById("pgLat").value = pg && pg.lat !== null ? pg.lat : "";
+    document.getElementById("pgLng").value = pg && pg.lng !== null ? pg.lng : "";
+    document.getElementById("pgApproval").value = pg ? (pg.approval_status || "Approved") : "Approved";
+    document.getElementById("pgFacilities").value = pg ? (pg.facilities || "") : "";
+    document.getElementById("pgAdminNote").value = pg ? (pg.admin_note || "") : "";
+    openModal("pgModal");
+}
+
+function editPG(id) {
+    const pg = allPGsCache.find(p => Number(p.id) === Number(id));
+    if (pg) openPGModal(pg);
+}
+
+document.getElementById("pgForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const id = document.getElementById("pgIdField").value;
+    const payload = {
+        name: document.getElementById("pgName").value.trim(),
+        gender: document.getElementById("pgGender").value,
+        area: document.getElementById("pgArea").value.trim(),
+        city: document.getElementById("pgCity").value.trim(),
+        rent: document.getElementById("pgRent").value,
+        vacant_seats: document.getElementById("pgSeats").value,
+        warden_contact: document.getElementById("pgWarden").value.trim(),
+        owner_contact: document.getElementById("pgOwnerContact").value.trim(),
+        lat: document.getElementById("pgLat").value.trim(),
+        lng: document.getElementById("pgLng").value.trim(),
+        approval_status: document.getElementById("pgApproval").value,
+        facilities: document.getElementById("pgFacilities").value.trim(),
+        admin_note: document.getElementById("pgAdminNote").value.trim(),
+    };
+    try {
+        if (id) await api(`/api/admin/pgs/${id}`, { method: "PUT", body: JSON.stringify(payload) });
+        else await api("/api/admin/pgs", { method: "POST", body: JSON.stringify(payload) });
+        closeModal("pgModal");
+        toast(id ? "PG updated." : "PG created.");
+        loadPGs();
+    } catch (err) { toast(err.message, "error"); }
+});
+
+async function setPGApproval(id, status) {
+    const note = prompt(`Optional note for marking PG #${id} as ${status}:`, "") ?? "";
+    try {
+        await api(`/api/admin/pgs/${id}/approval`, { method: "PATCH", body: JSON.stringify({ status, note }) });
+        toast(`PG marked as ${status}.`);
+        loadPGs();
+    } catch (err) { toast(err.message, "error"); }
+}
+
+async function deletePG(id, name) {
+    if (!confirm(`Delete PG "${name}" and all its enrollments/resources?`)) return;
+    try {
+        await api(`/api/admin/pgs/${id}`, { method: "DELETE" });
+        toast("PG deleted.");
+        loadPGs();
+    } catch (err) { toast(err.message, "error"); }
+}
+
+async function viewPGStudents(id, name) {
+    try {
+        const data = await api(`/api/admin/pgs/${id}/students`);
+        document.getElementById("infoModalTitle").textContent = `Enrolled Students — ${name}`;
+        document.getElementById("infoModalBody").innerHTML = data.students.length
+            ? `<table><thead><tr><th>Name</th><th>Contact</th><th>College</th><th>Enrolled</th></tr></thead><tbody>
+                ${data.students.map(s => `<tr><td>${esc(s.student_name)}</td><td>${esc(s.contact)}</td><td>${esc(s.college)}</td><td>${esc(s.enrolled_at)}</td></tr>`).join("")}
+               </tbody></table>`
+            : `<p style="color:#64748b;">No active students enrolled in this PG.</p>`;
+        openModal("infoModal");
+    } catch (err) { toast(err.message, "error"); }
+}
+
+["pgSearchInput", "pgOwnerFilter"].forEach(id => document.getElementById(id).addEventListener("input", loadPGs));
+document.getElementById("pgStatusFilter").addEventListener("change", loadPGs);
+
+/* C. STUDENTS */
+let studentsCache = [];
+async function loadStudents() {
+    const q = document.getElementById("studentSearchInput").value.trim();
+    try {
+        const data = await api(`/api/admin/students?q=${encodeURIComponent(q)}`);
+        studentsCache = data.students;
+        document.getElementById("studentsTableBody").innerHTML = data.students.length ? data.students.map(s => `
+            <tr>
+                <td>#${s.id}</td>
+                <td><strong>${esc(s.name)}</strong><br><small style="color:#64748b;">${esc(s.gender || '')}</small></td>
+                <td>${esc(s.email)}</td>
+                <td>${esc(s.contact || 'N/A')}</td>
+                <td>${esc(s.extra || 'N/A')}</td>
+                <td>${s.enrolled_pg_name ? `${esc(s.enrolled_pg_name)} (${esc(s.enrolled_pg_city)})` : '<span style="color:#94a3b8;">Not enrolled</span>'}</td>
+                <td><button class="btn btn-ghost btn-sm" onclick="viewStudentComplaints(${s.id}, '${esc(s.name)}')">${s.complaint_count}</button></td>
+                <td>${statusBadge(s.is_blocked ? "Blocked" : "Active")}</td>
+                <td class="actions-cell">
+                    <button class="btn btn-primary btn-sm" onclick="editStudent(${s.id})">Edit</button>
+                    <button class="btn btn-warning btn-sm" onclick="toggleBlockStudent(${s.id}, ${!s.is_blocked})">${s.is_blocked ? "Unblock" : "Block"}</button>
+                    <button class="btn btn-ghost btn-sm" onclick="openChatWith(${s.id}, '${esc(s.name)}', 'Student')">Message</button>
+                    <button class="btn btn-danger btn-sm" onclick="deleteStudent(${s.id}, '${esc(s.name)}')">Delete</button>
+                </td>
+            </tr>
+        `).join("") : `<tr><td colspan="9" style="text-align:center; color:#64748b;">No students found.</td></tr>`;
+    } catch (e) { toast(e.message, "error"); }
+}
+
+function editStudent(id) {
+    const s = studentsCache.find(u => Number(u.id) === Number(id));
+    if (!s) return;
+    document.getElementById("stuIdField").value = s.id;
+    document.getElementById("stuName").value = s.name;
+    document.getElementById("stuContact").value = s.contact || "";
+    document.getElementById("stuGender").value = s.gender || "Male";
+    document.getElementById("stuCollege").value = s.extra || "";
+    openModal("studentModal");
+}
+
+document.getElementById("studentEditForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const id = document.getElementById("stuIdField").value;
+    try {
+        await api(`/api/admin/students/${id}`, {
+            method: "PUT",
+            body: JSON.stringify({
+                name: document.getElementById("stuName").value.trim(),
+                contact: document.getElementById("stuContact").value.trim(),
+                gender: document.getElementById("stuGender").value,
+                extra: document.getElementById("stuCollege").value.trim(),
+            }),
+        });
+        closeModal("studentModal");
+        toast("Student updated.");
+        loadStudents();
+    } catch (err) { toast(err.message, "error"); }
+});
+
+async function toggleBlockStudent(id, is_blocked) {
+    try {
+        await api(`/api/admin/students/${id}/block`, { method: "PATCH", body: JSON.stringify({ is_blocked }) });
+        toast(is_blocked ? "Student blocked." : "Student unblocked.");
+        loadStudents();
+    } catch (err) { toast(err.message, "error"); }
+}
+
+async function deleteStudent(id, name) {
+    if (!confirm(`Permanently delete student "${name}"?`)) return;
+    try {
+        await api(`/api/admin/students/${id}`, { method: "DELETE" });
+        toast("Student removed.");
+        loadStudents();
+    } catch (err) { toast(err.message, "error"); }
+}
+
+async function viewStudentComplaints(id, name) {
+    try {
+        const data = await api(`/api/admin/students/${id}/complaints`);
+        document.getElementById("infoModalTitle").textContent = `Complaints — ${name}`;
+        document.getElementById("infoModalBody").innerHTML = data.complaints.length
+            ? data.complaints.map(c => `<div style="border-bottom:1px solid #e2e8f0; padding:8px 0;"><strong>${esc(c.type)}</strong> ${statusBadge(c.status)}<p>${esc(c.message)}</p><small style="color:#64748b;">${esc(c.created_at)}</small></div>`).join("")
+            : `<p style="color:#64748b;">No complaints submitted by this student.</p>`;
+        openModal("infoModal");
+    } catch (err) { toast(err.message, "error"); }
+}
+document.getElementById("studentSearchInput").addEventListener("input", loadStudents);
+
+/* PG OWNERS */
+async function loadOwners() {
+    const q = document.getElementById("ownerSearchInput").value.trim();
+    try {
+        const data = await api(`/api/admin/owners?q=${encodeURIComponent(q)}`);
+        document.getElementById("ownersTableBody").innerHTML = data.owners.length ? data.owners.map(o => `
+            <tr>
+                <td>#${o.id}</td>
+                <td><strong>${esc(o.name)}</strong></td>
+                <td>${esc(o.email)}</td>
+                <td>${esc(o.contact || 'N/A')}</td>
+                <td>${o.pg_count}</td>
+                <td>${statusBadge(o.is_blocked ? "Blocked" : "Active")}</td>
+                <td class="actions-cell">
+                    <button class="btn btn-warning btn-sm" onclick="toggleBlockOwner(${o.id}, ${!o.is_blocked})">${o.is_blocked ? "Unblock" : "Block"}</button>
+                    <button class="btn btn-ghost btn-sm" onclick="openChatWith(${o.id}, '${esc(o.name)}', 'Owner')">Message</button>
+                    <button class="btn btn-danger btn-sm" onclick="deleteOwner(${o.id}, '${esc(o.name)}')">Delete</button>
+                </td>
+            </tr>
+        `).join("") : `<tr><td colspan="7" style="text-align:center; color:#64748b;">No PG owners found.</td></tr>`;
+    } catch (e) { toast(e.message, "error"); }
+}
+
+async function toggleBlockOwner(id, is_blocked) {
+    try {
+        await api(`/api/admin/owners/${id}/block`, { method: "PATCH", body: JSON.stringify({ is_blocked }) });
+        toast(is_blocked ? "Owner blocked." : "Owner unblocked.");
+        loadOwners();
+    } catch (err) { toast(err.message, "error"); }
+}
+
+async function deleteOwner(id, name) {
+    if (!confirm(`Delete PG owner "${name}"? Their PGs will stay unassigned.`)) return;
+    try {
+        await api(`/api/admin/owners/${id}`, { method: "DELETE" });
+        toast("PG owner removed.");
+        loadOwners();
+    } catch (err) { toast(err.message, "error"); }
+}
+document.getElementById("ownerSearchInput").addEventListener("input", loadOwners);
+
+/* D. NEARBY RESOURCES */
+let resourcesCache = [];
+async function loadResources() {
+    const pg_id = document.getElementById("resourcePGFilter").value;
+    const category = document.getElementById("resourceCategoryFilter").value;
+    const q = document.getElementById("resourceSearchInput").value.trim();
+    const params = new URLSearchParams({ pg_id, category, q });
+    try {
+        const data = await api(`/api/admin/resources?${params}`);
+        resourcesCache = data.resources;
+        document.getElementById("resourcesTableBody").innerHTML = data.resources.length ? data.resources.map(r => `
+            <tr>
+                <td>#${r.id}</td>
+                <td>${esc(r.pg_label)}</td>
+                <td><strong>${esc(r.name)}</strong>${r.description ? `<br><small style="color:#64748b;">${esc(r.description)}</small>` : ""}</td>
+                <td><span class="badge badge-progress">${esc(r.category)}</span></td>
+                <td>${esc(r.distance)}</td>
+                <td>${esc(r.address)}</td>
+                <td>${esc(r.contact || "—")}</td>
+                <td>${r.maps_url ? `<a href="${esc(r.maps_url)}" target="_blank" rel="noopener">Open Map</a>` : "—"}</td>
+                <td class="actions-cell">
+                    <button class="btn btn-primary btn-sm" onclick="editResource(${r.id})">Edit</button>
+                    <button class="btn btn-danger btn-sm" onclick="deleteResource(${r.id}, '${esc(r.name)}')">Delete</button>
+                </td>
+            </tr>
+        `).join("") : `<tr><td colspan="9" style="text-align:center; color:#64748b;">No nearby resources added yet.</td></tr>`;
+    } catch (e) { toast(e.message, "error"); }
+}
+
+let resMap = null;
+let resMarker = null;
+
+function setResMapPin(lat, lng, zoom = 15) {
+    document.getElementById("resLat").value = Number(lat).toFixed(6);
+    document.getElementById("resLng").value = Number(lng).toFixed(6);
+    document.getElementById("resMapsUrl").value = `https://www.google.com/maps?q=${Number(lat).toFixed(6)},${Number(lng).toFixed(6)}`;
+    if (!resMap) return;
+    if (resMarker) resMap.removeLayer(resMarker);
+    resMarker = L.marker([lat, lng]).addTo(resMap);
+    resMap.setView([lat, lng], zoom);
+}
+
+function initResMapPicker(initialLat, initialLng) {
+    const el = document.getElementById("resMap");
+    if (!el || typeof L === "undefined") return;
+    const defaultLat = initialLat ?? 21.1458;
+    const defaultLng = initialLng ?? 79.0882;
+    if (!resMap) {
+        resMap = L.map(el).setView([defaultLat, defaultLng], initialLat ? 15 : 12);
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(resMap);
+        resMap.on("click", (e) => setResMapPin(e.latlng.lat, e.latlng.lng, resMap.getZoom()));
+    }
+    if (resMarker) {
+        resMap.removeLayer(resMarker);
+        resMarker = null;
+    }
+    setTimeout(() => {
+        resMap.invalidateSize();
+        if (initialLat !== null && initialLng !== null && !Number.isNaN(initialLat) && !Number.isNaN(initialLng)) {
+            resMarker = L.marker([initialLat, initialLng]).addTo(resMap);
+            resMap.setView([initialLat, initialLng], 15);
+        } else {
+            resMap.setView([defaultLat, defaultLng], 12);
+        }
+    }, 150);
+}
+
+document.getElementById("resUseMyLocBtn").addEventListener("click", () => {
+    if (!navigator.geolocation) { toast("Geolocation not supported.", "error"); return; }
+    navigator.geolocation.getCurrentPosition(
+        (pos) => setResMapPin(pos.coords.latitude, pos.coords.longitude, 16),
+        () => toast("Could not access current location.", "error"),
+        { enableHighAccuracy: true, timeout: 10000 }
+    );
+});
+
+function openResourceModal(res = null) {
+    if (!allPGsCache.length) {
+        loadPGs().then(() => openResourceModal(res));
+        return;
+    }
+    populatePGDropdowns();
+    document.getElementById("resourceModalTitle").textContent = res ? `Edit Resource #${res.id}` : "Add Nearby Resource";
+    document.getElementById("resIdField").value = res ? res.id : "";
+    if (res) document.getElementById("resPgId").value = res.pg_id;
+    document.getElementById("resName").value = res ? res.name : "";
+    document.getElementById("resCategory").value = res ? res.category : "Hospitals and Clinics";
+    document.getElementById("resDistance").value = res ? res.distance : "";
+    document.getElementById("resContact").value = res ? (res.contact || "") : "";
+    document.getElementById("resAddress").value = res ? res.address : "";
+    document.getElementById("resMapsUrl").value = res ? (res.maps_url || "") : "";
+    document.getElementById("resLat").value = res && res.lat != null ? res.lat : "";
+    document.getElementById("resLng").value = res && res.lng != null ? res.lng : "";
+    document.getElementById("resDesc").value = res ? (res.description || "") : "";
+    openModal("resourceModal");
+    initResMapPicker(res && res.lat != null ? Number(res.lat) : null, res && res.lng != null ? Number(res.lng) : null);
+}
+
+function editResource(id) {
+    const r = resourcesCache.find(x => Number(x.id) === Number(id));
+    if (r) openResourceModal(r);
+}
+
+document.getElementById("resourceForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const id = document.getElementById("resIdField").value;
+    const payload = {
+        pg_id: document.getElementById("resPgId").value,
+        name: document.getElementById("resName").value.trim(),
+        category: document.getElementById("resCategory").value,
+        distance: document.getElementById("resDistance").value.trim(),
+        contact: document.getElementById("resContact").value.trim(),
+        address: document.getElementById("resAddress").value.trim(),
+        maps_url: document.getElementById("resMapsUrl").value.trim(),
+        lat: document.getElementById("resLat").value.trim(),
+        lng: document.getElementById("resLng").value.trim(),
+        description: document.getElementById("resDesc").value.trim(),
+    };
+    try {
+        if (id) await api(`/api/admin/resources/${id}`, { method: "PUT", body: JSON.stringify(payload) });
+        else await api("/api/admin/resources", { method: "POST", body: JSON.stringify(payload) });
+        closeModal("resourceModal");
+        toast(id ? "Resource updated." : "Resource added.");
+        loadResources();
+    } catch (err) { toast(err.message, "error"); }
+});
+
+async function deleteResource(id, name) {
+    if (!confirm(`Delete nearby resource "${name}"?`)) return;
+    try {
+        await api(`/api/admin/resources/${id}`, { method: "DELETE" });
+        toast("Resource deleted.");
+        loadResources();
+    } catch (err) { toast(err.message, "error"); }
+}
+
+["resourcePGFilter", "resourceCategoryFilter"].forEach(id => document.getElementById(id).addEventListener("change", loadResources));
+document.getElementById("resourceSearchInput").addEventListener("input", loadResources);
+
+/* E. DIRECT MESSAGING */
+async function loadMessagingUsers() {
+    const q = document.getElementById("msgUserSearch").value.trim();
+    try {
+        const data = await api(`/api/admin/users?q=${encodeURIComponent(q)}`);
+        document.getElementById("msgUsersList").innerHTML = data.users.length ? data.users.map(u => `
+            <button type="button" class="user-thread-item ${selectedChatUser && selectedChatUser.id === u.id ? 'active' : ''}"
+                onclick="selectChatUser(${u.id}, '${esc(u.name)}', '${esc(u.role)}')">
+                <div><strong>${esc(u.name)}</strong><br><small style="color:#64748b;">${esc(u.email)} (${esc(u.role)})</small></div>
+                ${u.unread_from_user ? `<span class="badge badge-pending">${u.unread_from_user}</span>` : ""}
+            </button>
+        `).join("") : `<p style="color:#64748b; font-size:13px;">No users found.</p>`;
+    } catch (e) { toast(e.message, "error"); }
+}
+
+function openChatWith(id, name, role) {
+    switchSection("messages");
+    setTimeout(() => selectChatUser(id, name, role), 120);
+}
+
+async function selectChatUser(id, name, role) {
+    selectedChatUser = { id, name, role };
+    document.getElementById("chatHeaderTitle").textContent = name;
+    const roleEl = document.getElementById("chatHeaderRole");
+    roleEl.textContent = role;
+    roleEl.style.display = "inline-block";
+    loadMessagingUsers();
+    try {
+        await api(`/api/admin/messages/${id}/read`, { method: "PATCH" });
+        const data = await api(`/api/admin/messages/${id}`);
+        const box = document.getElementById("chatHistory");
+        box.innerHTML = data.messages.length ? data.messages.map(m => {
+            const isSent = m.sender_role === "Admin";
+            return `
+                <div class="chat-bubble ${isSent ? 'sent' : 'received'}">
+                    ${m.subject ? `<div style="font-weight:700; margin-bottom:2px;">${m.is_announcement ? '📢 ' : ''}${esc(m.subject)}</div>` : ""}
+                    <div>${esc(m.body)}</div>
+                    <div class="chat-meta">${esc(m.created_at)} • ${m.is_read ? 'Read ✓✓' : 'Unread'}</div>
+                </div>
+            `;
+        }).join("") : `<div style="color:#64748b; text-align:center; margin:auto;">No messages yet. Start the conversation below!</div>`;
+        box.scrollTop = box.scrollHeight;
+    } catch (e) { toast(e.message, "error"); }
+}
+
+document.getElementById("directMessageForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!selectedChatUser) { toast("Please select a user first.", "error"); return; }
+    const subject = document.getElementById("msgSubject").value.trim();
+    const body = document.getElementById("msgBody").value.trim();
+    const is_announcement = document.getElementById("msgIsAnnouncement").checked;
+    try {
+        await api("/api/admin/messages", {
+            method: "POST",
+            body: JSON.stringify({ receiver_id: selectedChatUser.id, subject, body, is_announcement }),
+        });
+        document.getElementById("msgBody").value = "";
+        document.getElementById("msgSubject").value = "";
+        document.getElementById("msgIsAnnouncement").checked = false;
+        toast("Message sent.");
+        selectChatUser(selectedChatUser.id, selectedChatUser.name, selectedChatUser.role);
+    } catch (err) { toast(err.message, "error"); }
+});
+document.getElementById("msgUserSearch").addEventListener("input", loadMessagingUsers);
+
+/* F. COMPLAINTS */
+let complaintsCache = [];
+async function loadComplaints() {
+    const type = document.getElementById("complaintTypeFilter").value;
+    const status = document.getElementById("complaintStatusFilter").value;
+    try {
+        const data = await api(`/api/admin/complaints?${new URLSearchParams({ type, status })}`);
+        complaintsCache = data.complaints;
+        document.getElementById("complaintsTableBody").innerHTML = data.complaints.length ? data.complaints.map(c => `
+            <tr>
+                <td>#${c.id}</td>
+                <td>${esc(c.type)}</td>
+                <td>${esc(c.name)}<br><small style="color:#64748b;">${esc(c.email)}</small></td>
+                <td>${esc(c.pg_name || "N/A")}</td>
+                <td style="max-width:260px;">${esc(c.message)}</td>
+                <td>${statusBadge(c.status)}</td>
+                <td><small>${esc(c.created_at)}</small></td>
+                <td><button class="btn btn-primary btn-sm" onclick="openComplaint(${c.id})">Manage</button></td>
+            </tr>
+        `).join("") : `<tr><td colspan="8" style="text-align:center; color:#64748b;">No complaints or feedback found.</td></tr>`;
+    } catch (e) { toast(e.message, "error"); }
+}
+
+function openComplaint(id) {
+    const c = complaintsCache.find(x => Number(x.id) === Number(id));
+    if (!c) return;
+    document.getElementById("compIdField").value = c.id;
+    document.getElementById("compStatus").value = c.status || "Pending";
+    document.getElementById("compResponse").value = c.owner_note || "";
+    document.getElementById("complaintDetailsBody").innerHTML = `
+        <p><strong>${esc(c.type)}</strong> from <strong>${esc(c.name)}</strong> (${esc(c.email)})</p>
+        <p><strong>PG:</strong> ${esc(c.pg_name || "N/A")} | <strong>Date:</strong> ${esc(c.created_at)}</p>
+        <p style="margin-top:8px; padding:10px; background:#f8fafc; border-radius:8px;">${esc(c.message)}</p>
+    `;
+    openModal("complaintModal");
+}
+
+document.getElementById("complaintUpdateForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const id = document.getElementById("compIdField").value;
+    try {
+        await api(`/api/admin/complaints/${id}/status`, {
+            method: "PATCH",
+            body: JSON.stringify({
+                status: document.getElementById("compStatus").value,
+                response: document.getElementById("compResponse").value.trim(),
+            }),
+        });
+        closeModal("complaintModal");
+        toast("Complaint updated and user notified.");
+        loadComplaints();
+    } catch (err) { toast(err.message, "error"); }
+});
+["complaintTypeFilter", "complaintStatusFilter"].forEach(id => document.getElementById(id).addEventListener("change", loadComplaints));
+
+// Initial load
+loadOverview();
+</script>
+</body>
+</html>

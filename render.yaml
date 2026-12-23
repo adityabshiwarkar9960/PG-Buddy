@@ -14,3 +14,5 @@ services:
     envSecrets:
       - key: PG_BUDDY_SECRET
       - key: MONGO_URI
+      - key: ADMIN_EMAIL
+      - key: ADMIN_PASSWORD_HASH

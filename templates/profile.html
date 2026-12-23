@@ -480,6 +480,19 @@
             <p>No PG enrolled yet. <a class="inline-link" href="{{ url_for('home') }}">Find a PG now</a>.</p>
             {% endif %}
             {% endif %}
+
+            {% if direct_messages %}
+            <div style="margin-top:20px; border-top:1px solid #e2e8f0; padding-top:16px;">
+                <h3 style="color:#2980b9; margin-bottom:10px;">Messages from Admin</h3>
+                {% for msg in direct_messages %}
+                <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:10px 12px; margin-bottom:8px;">
+                    <div style="font-weight:600; font-size:13px;">{% if msg.is_announcement %}📢 {% endif %}{{ msg.subject or 'Admin Message' }}</div>
+                    <p style="font-size:13px; margin:4px 0;">{{ msg.body }}</p>
+                    <small style="color:#64748b;">{{ msg.created_at }}</small>
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
         </div>
     </div>
 </section>

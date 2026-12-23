@@ -656,6 +656,19 @@
         </div>
         {% endfor %}
         </div>
+
+        {% if direct_messages %}
+        <div style="margin-top:24px; background:#fff; border-radius:14px; padding:18px; border:1px solid #e2e8f0;">
+            <h3 style="color:#2980b9; margin-bottom:10px;">Messages from Admin</h3>
+            {% for msg in direct_messages %}
+            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:10px 12px; margin-bottom:8px;">
+                <div style="font-weight:600; font-size:13px;">{% if msg.is_announcement %}📢 {% endif %}{{ msg.subject or 'Admin Message' }}</div>
+                <p style="font-size:13px; margin:4px 0;">{{ msg.body }}</p>
+                <small style="color:#64748b;">{{ msg.created_at }}</small>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
     </div>
 </div>
 {% endblock %}

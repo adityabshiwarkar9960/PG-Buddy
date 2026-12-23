@@ -2,6 +2,42 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/resources.css') }}">
+<style>
+    .pg-resources-panel {
+        max-width: 1100px;
+        margin: 0 auto 40px;
+        padding: 0 20px;
+    }
+    .pg-resources-box {
+        background: #fff;
+        border-radius: 16px;
+        padding: 24px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+        border: 2px solid #f0f0f0;
+    }
+    .pg-resources-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 14px;
+        margin-top: 14px;
+    }
+    .pg-res-item {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 14px;
+    }
+    .res-badge {
+        display: inline-block;
+        background: #eaf4fb;
+        color: #1f618d;
+        border-radius: 999px;
+        padding: 3px 10px;
+        font-size: 11px;
+        font-weight: 600;
+        margin-bottom: 6px;
+    }
+</style>
 {% endblock %}
 
 {% block content %}
@@ -11,7 +47,21 @@
 </section>
 
 <section class="resources" id="resourceList">
-    {% if not g.user %}
+    {% if selected_pg %}
+        {% for resource_type in resource_types %}
+        <a class="resource-card" style="text-decoration:none;" href="{{ url_for('resource_details', type=resource_type) }}">
+            <div class="icon">{{ category_icons.get(resource_type, '📍') }}</div>
+            <h3>{{ resource_type }}</h3>
+            <p>Click to view details</p>
+        </a>
+        {% else %}
+        <p style="grid-column: 1/-1; text-align:center;">No resources assigned to {{ selected_pg.name }} yet.</p>
+        {% endfor %}
+        <div class="resource-card" style="grid-column: 1/-1; text-align:left;">
+            <p><strong>Selected PG:</strong> {{ selected_pg.name }}, {{ selected_pg.city }}</p>
+            <p style="font-size: 12px; color: #666; margin-top: 8px;">Showing resources added by Admin for this PG.</p>
+        </div>
+    {% elif not g.user %}
     <p style="grid-column: 1/-1; text-align:center;">Please login to see resources for your enrolled PG.</p>
     {% elif g.user.role != 'Student' %}
     <p style="grid-column: 1/-1; text-align:center;">Resources are shown for student enrollments.</p>
@@ -22,15 +72,7 @@
     {% else %}
         {% for resource_type in resource_types %}
         <a class="resource-card" style="text-decoration:none;" href="{{ url_for('resource_details', type=resource_type) }}">
-            <div class="icon">
-                {% if resource_type == 'Mess & Food' %}🍽️{% endif %}
-                {% if resource_type == 'Laundry' %}🧺{% endif %}
-                {% if resource_type == 'Medical' %}🏥{% endif %}
-                {% if resource_type == 'Shops' %}🛒{% endif %}
-                {% if resource_type == 'Transport' %}🚍{% endif %}
-                {% if resource_type == 'Study Centers' %}📚{% endif %}
-                {% if resource_type == 'Gym' %}🏋️{% endif %}
-            </div>
+            <div class="icon">{{ category_icons.get(resource_type, '📍') }}</div>
             <h3>{{ resource_type }}</h3>
             <p>Click to view details</p>
         </a>
@@ -38,8 +80,36 @@
 
         <div class="resource-card" style="grid-column: 1/-1; text-align:left;">
             <p><strong>Your Enrolled PG:</strong> {{ enrolled_pg.pg_name }}, {{ enrolled_pg.pg_city }}</p>
-            <p style="font-size: 12px; color: #666; margin-top: 8px;">Resources shown for this location.</p>
+            <p style="font-size: 12px; color: #666; margin-top: 8px;">Includes nearby resources assigned by Admin for your PG.</p>
         </div>
     {% endif %}
 </section>
+
+{% if pg_resources %}
+<section class="pg-resources-panel">
+    <div class="pg-resources-box">
+        <h2 style="color:#2980b9; margin-bottom:4px;">Nearby Resources Assigned to {{ (selected_pg.name if selected_pg else enrolled_pg.pg_name) }}</h2>
+        <p style="font-size:13px; color:#64748b;">Added and verified by PG Buddy Admin.</p>
+        <div class="pg-resources-grid">
+            {% for res in pg_resources %}
+            <div class="pg-res-item">
+                <span class="res-badge">{{ category_icons.get(res.category, '📍') }} {{ res.category }}</span>
+                <h3 style="font-size:16px; color:#2c3e50; margin-bottom:6px;">{{ res.name }}</h3>
+                <p style="font-size:13px; color:#555;"><strong>Distance:</strong> {{ res.distance }}</p>
+                <p style="font-size:13px; color:#555;"><strong>Address:</strong> {{ res.address }}</p>
+                {% if res.contact %}
+                <p style="font-size:13px; color:#555;"><strong>Contact:</strong> <a class="inline-link" href="tel:{{ res.contact }}">{{ res.contact }}</a></p>
+                {% endif %}
+                {% if res.description %}
+                <p style="font-size:12px; color:#64748b; margin-top:4px;">{{ res.description }}</p>
+                {% endif %}
+                {% if res.maps_url %}
+                <p style="margin-top:8px;"><a class="inline-link" href="{{ res.maps_url }}" target="_blank" rel="noopener noreferrer">Open in Google Maps →</a></p>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+{% endif %}
 {% endblock %}

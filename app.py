@@ -148,321 +148,17 @@ DEFAULT_PGS = [
     },
 ]
 
-CITY_RESOURCES = [
-    {"city": "Nagpur", "name": "Mess & Food"},
-    {"city": "Nagpur", "name": "Laundry Service"},
-    {"city": "Nagpur", "name": "Medical Store"},
-    {"city": "Nagpur", "name": "Transport"},
-    {"city": "Nagpur", "name": "Shops"},
-    {"city": "Nagpur", "name": "Study Centers"},
-    {"city": "Pune", "name": "Mess & Food"},
-    {"city": "Pune", "name": "Library"},
-    {"city": "Pune", "name": "Food Delivery"},
-    {"city": "Pune", "name": "Gym"},
-    {"city": "Pune", "name": "Transport"},
-    {"city": "Pune", "name": "Shops"},
-    {"city": "Pune", "name": "Study Centers"},
-]
+CITY_RESOURCES: list[dict[str, str]] = []
 
-RESOURCE_TYPES = {
-    "Mess & Food": {
-        "icon": "🍽️",
-        "description": "Affordable and convenient meal services near your PG.",
-        "distance": "0.5-2 km",
-    },
-    "Laundry": {
-        "icon": "🧺",
-        "description": "Professional laundry and washing services for your clothes.",
-        "distance": "0.3-1.5 km",
-    },
-    "Medical": {
-        "icon": "🏥",
-        "description": "Hospitals, clinics, pharmacies, and medical stores nearby.",
-        "distance": "1-3 km",
-    },
-    "Shops": {
-        "icon": "🛒",
-        "description": "Daily necessity shops and grocery stores nearby.",
-        "distance": "0.2-1 km",
-    },
-    "Transport": {
-        "icon": "🚍",
-        "description": "Bus stops, metro stations, and public transport options.",
-        "distance": "0.5-2 km",
-    },
-    "Study Centers": {
-        "icon": "📚",
-        "description": "Libraries and study centers for academic support.",
-        "distance": "0.5-2.5 km",
-    },
-    "Gym": {
-        "icon": "🏋️",
-        "description": "Fitness centers and gyms to support a healthy student routine.",
-        "distance": "0.5-2 km",
-    },
-}
+RESOURCE_TYPES: dict[str, dict[str, str]] = {}
 
-RESOURCE_PROVIDERS = {
-    "Mess & Food": [
-        {"name": "Campus Mess", "distance": "0.5 km", "address": "Near Gate 1", "number": "9876543210"},
-        {"name": "Food Express Delivery", "distance": "1 km", "address": "Main Road", "number": "9876543211"},
-        {"name": "Healthy Bites", "distance": "1.5 km", "address": "Market Street", "number": "9876543212"},
-    ],
-    "Laundry": [
-        {"name": "Quick Wash Laundry", "distance": "0.3 km", "address": "Behind PG", "number": "9876543213"},
-        {"name": "Fresh & Clean", "distance": "0.8 km", "address": "Market Area", "number": "9876543214"},
-        {"name": "Express Laundry", "distance": "1.5 km", "address": "Main Road", "number": "9876543215"},
-    ],
-    "Medical": [
-        {"name": "City Hospital", "distance": "1.2 km", "address": "Highway Road", "number": "9876543216"},
-        {"name": "MediCare Clinic", "distance": "1.8 km", "address": "Downtown", "number": "9876543217"},
-        {"name": "24/7 Pharmacy", "distance": "2.5 km", "address": "Shopping Center", "number": "9876543218"},
-    ],
-    "Shops": [
-        {"name": "General Store", "distance": "0.2 km", "address": "Next to PG", "number": "9876543219"},
-        {"name": "Supermarket Plus", "distance": "0.7 km", "address": "Market Street", "number": "9876543220"},
-        {"name": "Daily Essentials", "distance": "1 km", "address": "Main Bazar", "number": "9876543221"},
-    ],
-    "Transport": [
-        {"name": "Bus Stop A", "distance": "0.5 km", "address": "Main Gate", "number": "9876543222"},
-        {"name": "Auto Stand", "distance": "0.8 km", "address": "Market Area", "number": "9876543223"},
-        {"name": "Metro Station", "distance": "2 km", "address": "City Center", "number": "9876543224"},
-    ],
-    "Study Centers": [
-        {"name": "City Library", "distance": "0.5 km", "address": "Downtown", "number": "9876543225"},
-        {"name": "Tech Academy", "distance": "1.2 km", "address": "Education Complex", "number": "9876543226"},
-        {"name": "Study Hub", "distance": "1.8 km", "address": "Market Street", "number": "9876543227"},
-    ],
-    "Gym": [
-        {"name": "FitZone Gym", "distance": "0.6 km", "address": "College Road", "number": "9876543228"},
-        {"name": "PowerHouse Fitness", "distance": "1.1 km", "address": "Main Square", "number": "9876543229"},
-        {"name": "Active Life Gym", "distance": "1.9 km", "address": "City Center", "number": "9876543230"},
-    ],
-}
+RESOURCE_PROVIDERS: dict[str, list[dict[str, str]]] = {}
 
-RESOURCE_PROVIDERS_BY_CITY = {
-    "Nagpur": {
-        "Mess & Food": [
-            {"name": "Nandan Mess", "distance": "0.4 km", "address": "Dharampeth", "number": "9890001101"},
-            {"name": "Student Tiffin Corner", "distance": "0.9 km", "address": "Sitabuldi", "number": "9890001102"},
-            {"name": "Home Meal Box", "distance": "1.4 km", "address": "Laxmi Nagar", "number": "9890001103"},
-        ],
-        "Laundry": [
-            {"name": "Sparkle Laundry", "distance": "0.3 km", "address": "Near College Square", "number": "9890001104"},
-            {"name": "Wash Buddy", "distance": "0.8 km", "address": "Ramdaspeth", "number": "9890001105"},
-            {"name": "Quick Press", "distance": "1.2 km", "address": "Shankar Nagar", "number": "9890001106"},
-        ],
-        "Medical": [
-            {"name": "Orange City Clinic", "distance": "1.1 km", "address": "Civil Lines", "number": "9890001107"},
-            {"name": "CarePlus Pharmacy", "distance": "1.7 km", "address": "Wardhaman Nagar", "number": "9890001108"},
-            {"name": "Metro MultiCare", "distance": "2.4 km", "address": "Medical Square", "number": "9890001109"},
-        ],
-        "Shops": [
-            {"name": "Daily Basket", "distance": "0.2 km", "address": "Near PG Lane", "number": "9890001110"},
-            {"name": "Smart Mart", "distance": "0.7 km", "address": "Dharampeth", "number": "9890001111"},
-            {"name": "City Needs", "distance": "1.1 km", "address": "Gokulpeth", "number": "9890001112"},
-        ],
-        "Transport": [
-            {"name": "Laxmi Nagar Bus Stop", "distance": "0.5 km", "address": "Ring Road", "number": "9890001113"},
-            {"name": "Auto Point", "distance": "0.9 km", "address": "College Chowk", "number": "9890001114"},
-            {"name": "Subhan Nagar Metro Link", "distance": "1.8 km", "address": "Main Corridor", "number": "9890001115"},
-        ],
-        "Study Centers": [
-            {"name": "Nagpur Reading Hall", "distance": "0.6 km", "address": "Ramdaspeth", "number": "9890001116"},
-            {"name": "Aspire Study Zone", "distance": "1.3 km", "address": "Bajaj Nagar", "number": "9890001117"},
-            {"name": "Focused Library", "distance": "1.9 km", "address": "Pratap Nagar", "number": "9890001118"},
-        ],
-    },
-    "Pune": {
-        "Mess & Food": [
-            {"name": "FC Road Mess", "distance": "0.5 km", "address": "Fergusson College Road", "number": "9890001201"},
-            {"name": "Pune Tiffin Works", "distance": "1 km", "address": "Shivajinagar", "number": "9890001202"},
-            {"name": "NutriMeal Hub", "distance": "1.6 km", "address": "Deccan", "number": "9890001203"},
-        ],
-        "Gym": [
-            {"name": "Urban Lift Gym", "distance": "0.6 km", "address": "Karve Nagar", "number": "9890001204"},
-            {"name": "Core Fitness Studio", "distance": "1.2 km", "address": "Kothrud", "number": "9890001205"},
-            {"name": "Pulse Strength Club", "distance": "1.9 km", "address": "Aundh", "number": "9890001206"},
-        ],
-        "Shops": [
-            {"name": "Quick Pick Store", "distance": "0.3 km", "address": "JM Road", "number": "9890001207"},
-            {"name": "Pune Fresh Mart", "distance": "0.8 km", "address": "Baner", "number": "9890001208"},
-            {"name": "Essentials Point", "distance": "1.1 km", "address": "Wakad", "number": "9890001209"},
-        ],
-        "Transport": [
-            {"name": "PMC Bus Hub", "distance": "0.6 km", "address": "Shivajinagar", "number": "9890001210"},
-            {"name": "Metro Entry Gate", "distance": "1.1 km", "address": "Civil Court", "number": "9890001211"},
-            {"name": "Shared Cab Point", "distance": "1.7 km", "address": "Hinjewadi Connector", "number": "9890001212"},
-        ],
-        "Study Centers": [
-            {"name": "Pune Central Library", "distance": "0.7 km", "address": "Model Colony", "number": "9890001213"},
-            {"name": "Exam Prep Studio", "distance": "1.4 km", "address": "Koregaon Park", "number": "9890001214"},
-            {"name": "Night Study Cafe", "distance": "2 km", "address": "Viman Nagar", "number": "9890001215"},
-        ],
-    },
-}
+RESOURCE_PROVIDERS_BY_CITY: dict[str, dict[str, list[dict[str, str]]]] = {}
 
-STUDENT_HELP_SERVICES = {
-    "Complaints": {
-        "icon": "📝",
-        "title": "Complaints & Feedback",
-        "subtitle": "Raise Issues and Share Feedback",
-        "description": "Raise complaints and share feedback to improve the student experience.",
-        "benefits": [
-            "Easy complaint registration",
-            "Quick issue resolution",
-            "Transparent complaint tracking",
-            "Feedback for improvement",
-            "Student support team",
-            "Regular follow-ups",
-        ],
-        "cta": "Raise a Complaint",
-        "cta_link": "/complaints",
-    },
-    "Emergency": {
-        "icon": "🚨",
-        "title": "Emergency Services",
-        "subtitle": "24/7 Emergency Support",
-        "description": "Access emergency support and nearby medical help when you need it most.",
-        "benefits": [
-            "24/7 emergency support",
-            "Quick response time",
-            "Medical emergency contacts",
-            "Safety assistance",
-            "Student helpline",
-            "Crisis support",
-        ],
-        "cta": "Access Emergency Services",
-        "cta_link": "/emergency",
-    },
-    "Affordable": {
-        "icon": "💰",
-        "title": "Affordable PGs",
-        "subtitle": "Budget-Friendly Accommodation",
-        "description": "Find verified, budget-friendly PGs with transparent pricing.",
-        "benefits": [
-            "Verified pricing with no hidden charges",
-            "Compare PGs by budget",
-            "Flexible payment options",
-            "Transparent rent details",
-            "Best value for money",
-            "Student-friendly plans",
-        ],
-        "cta": "Explore Affordable PGs",
-        "cta_link": "/affordable",
-    },
-    "Safe": {
-        "icon": "🛡️",
-        "title": "Safe & Secure",
-        "subtitle": "Verified & Secure Accommodations",
-        "description": "Live in verified and secure PGs with safety-first infrastructure.",
-        "benefits": [
-            "Verified owners and properties",
-            "CCTV surveillance",
-            "Secure entry systems",
-            "Safe localities",
-            "Routine safety checks",
-            "Emergency contacts",
-        ],
-        "cta": "View Safe PGs",
-        "cta_link": "/safe-secure",
-    },
-    "Nearby": {
-        "icon": "📍",
-        "title": "Nearby Essentials",
-        "subtitle": "Essential Services Near Your PG",
-        "description": "Find all daily essentials close to your enrolled PG location.",
-        "benefits": [
-            "Mess and food options",
-            "Laundry nearby",
-            "Medical stores",
-            "Libraries and study centers",
-            "Public transport access",
-            "Grocery and daily needs",
-        ],
-        "cta": "View Resources",
-        "cta_link": "/resources",
-    },
-    "Communication": {
-        "icon": "📞",
-        "title": "Easy Communication",
-        "subtitle": "Direct Contact with PG Owners",
-        "description": "Communicate directly with PG owners with no middlemen.",
-        "benefits": [
-            "Direct owner contact",
-            "No broker dependency",
-            "Faster responses",
-            "Transparent discussions",
-            "Clear expectations",
-            "Trust-based communication",
-        ],
-        "cta": "Contact PG Owners",
-        "cta_link": "/easy-communication",
-    },
-}
+STUDENT_HELP_SERVICES: dict[str, dict[str, Any]] = {}
 
-HOSPITALS_BY_CITY = {
-    "Nagpur": [
-        {
-            "name": "Max Super Specialty Hospital",
-            "distance": "1.5 km",
-            "address": "Medical City, Nagpur",
-            "phone": "0712-4111111",
-            "services": "Emergency, ICU, Trauma Center, Surgery",
-        },
-        {
-            "name": "Vedanta Hospital",
-            "distance": "2 km",
-            "address": "New Nagpur",
-            "phone": "0712-3200100",
-            "services": "General Medicine, Surgery, Pediatrics, Cardiology",
-        },
-        {
-            "name": "Dhanvantari Hospital",
-            "distance": "1.2 km",
-            "address": "Ramdaspeth",
-            "phone": "0712-6151515",
-            "services": "24/7 Emergency, Orthopedics, General Ward",
-        },
-        {
-            "name": "Apollo Hospitals",
-            "distance": "2.5 km",
-            "address": "South Nagpur",
-            "phone": "0712-2500500",
-            "services": "Multi-specialty, Trauma, Neurology, Oncology",
-        },
-    ],
-    "Pune": [
-        {
-            "name": "Ruby Hall Clinic",
-            "distance": "1.8 km",
-            "address": "Pune Central",
-            "phone": "020-66455555",
-            "services": "Emergency, ICU, Trauma Center, Surgery",
-        },
-        {
-            "name": "Apollo Hospitals Pune",
-            "distance": "2.2 km",
-            "address": "Bannerghatta Road",
-            "phone": "020-26611111",
-            "services": "Multi-specialty, Emergency, Cardiology",
-        },
-        {
-            "name": "Sahyadri Hospital",
-            "distance": "2.5 km",
-            "address": "Karve Road",
-            "phone": "020-41222222",
-            "services": "Critical Care, Neurology, ICU",
-        },
-        {
-            "name": "Dinanath Hospital",
-            "distance": "1.6 km",
-            "address": "Near Station",
-            "phone": "020-24441111",
-            "services": "General Hospital, Emergency, OPD Services",
-        },
-    ],
-}
+HOSPITALS_BY_CITY: dict[str, list[dict[str, str]]] = {}
 
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get("PG_BUDDY_SECRET", "pgbuddy-dev-secret")
@@ -527,17 +223,36 @@ def utc_now_str() -> str:
 
 
 def generate_reset_token(email: str) -> str:
+    jti = uuid.uuid4().hex
+    db = get_db()
+    db.password_reset_tokens.insert_one(
+        {
+            "jti": jti,
+            "email": email,
+            "used": False,
+            "created_at": utc_now_str(),
+        }
+    )
     serializer = URLSafeTimedSerializer(app.config["SECRET_KEY"])
-    return serializer.dumps(email, salt="password-reset-salt")
+    return serializer.dumps({"email": email, "jti": jti}, salt="password-reset-salt")
 
 
-def verify_reset_token(token: str, expiration: int = 3600) -> str | None:
+def verify_reset_token(token: str, expiration: int = 3600) -> tuple[str | None, str | None]:
     serializer = URLSafeTimedSerializer(app.config["SECRET_KEY"])
     try:
-        email = serializer.loads(token, salt="password-reset-salt", max_age=expiration)
-        return email
+        payload = serializer.loads(token, salt="password-reset-salt", max_age=expiration)
+        if not isinstance(payload, dict):
+            return None, None
+        email = str(payload.get("email") or "").strip().lower()
+        jti = str(payload.get("jti") or "").strip()
+        if not email or not jti:
+            return None, None
+        record = get_db().password_reset_tokens.find_one({"jti": jti, "email": email, "used": False})
+        if not record:
+            return None, None
+        return email, jti
     except (SignatureExpired, BadSignature):
-        return None
+        return None, None
 
 
 def send_reset_email(to_email: str, reset_url: str) -> None:
@@ -549,12 +264,28 @@ def send_reset_email(to_email: str, reset_url: str) -> None:
     print("----------------------------------\n")
 
 
+ADMIN_RESOURCE_CATEGORIES = [
+    "Hospitals and Clinics",
+    "Medical Stores",
+    "Restaurants and Hotels",
+    "Grocery Stores",
+    "Colleges and Educational Institutions",
+    "Bus Stops",
+    "Railway Stations",
+    "ATMs and Banks",
+    "Police Stations",
+    "Shopping Centers",
+    "Other Essential Services",
+]
+
+
 def init_db() -> None:
     db = get_db()
     db.users.create_index([("id", ASCENDING)], unique=True)
     db.users.create_index([("email", ASCENDING)], unique=True)
     db.pgs.create_index([("id", ASCENDING)], unique=True)
     db.pgs.create_index([("owner_id", ASCENDING)])
+    db.pgs.create_index([("approval_status", ASCENDING)])
     db.enrollments.create_index([("id", ASCENDING)], unique=True)
     db.enrollments.create_index([("student_id", ASCENDING), ("active", ASCENDING)])
     db.enrollments.create_index([("pg_id", ASCENDING), ("active", ASCENDING)])
@@ -566,6 +297,59 @@ def init_db() -> None:
     db.enrollment_requests.create_index([("id", ASCENDING)], unique=True)
     db.enrollment_requests.create_index([("pg_id", ASCENDING), ("status", ASCENDING)])
     db.enrollment_requests.create_index([("student_id", ASCENDING), ("status", ASCENDING)])
+    db.pg_resources.create_index([("id", ASCENDING)], unique=True)
+    db.pg_resources.create_index([("pg_id", ASCENDING)])
+    db.pg_resources.create_index([("category", ASCENDING)])
+    db.direct_messages.create_index([("id", ASCENDING)], unique=True)
+    db.direct_messages.create_index([("sender_id", ASCENDING), ("receiver_id", ASCENDING)])
+    db.direct_messages.create_index([("receiver_id", ASCENDING), ("is_read", ASCENDING)])
+    db.password_reset_tokens.create_index([("jti", ASCENDING)], unique=True)
+    db.password_reset_tokens.create_index([("email", ASCENDING)])
+
+
+def ensure_admin_user() -> None:
+    admin_email = os.environ.get("ADMIN_EMAIL", "").strip().lower()
+    admin_password_hash = os.environ.get("ADMIN_PASSWORD_HASH", "").strip()
+    admin_password_plain = os.environ.get("ADMIN_PASSWORD", "")
+
+    if not admin_email:
+        return
+
+    if not admin_password_hash and admin_password_plain:
+        admin_password_hash = generate_password_hash(admin_password_plain)
+
+    if not admin_password_hash:
+        return
+
+    db = get_db()
+    existing = db.users.find_one({"email": admin_email}, {"_id": 0})
+    if existing:
+        db.users.update_one(
+            {"email": admin_email},
+            {
+                "$set": {
+                    "role": "Admin",
+                    "is_blocked": False,
+                    "password_hash": admin_password_hash,
+                }
+            },
+        )
+    else:
+        db.users.insert_one(
+            {
+                "id": get_next_sequence(db, "users"),
+                "role": "Admin",
+                "name": "PG Buddy Admin",
+                "email": admin_email,
+                "password_hash": admin_password_hash,
+                "gender": "",
+                "extra": "System Administrator",
+                "contact": "",
+                "is_blocked": False,
+                "created_at": utc_now_str(),
+                "student_notifications_seen_at": "",
+            }
+        )
 
 
 def seed_default_pgs() -> None:
@@ -592,6 +376,8 @@ def seed_default_pgs() -> None:
                 "lat": None,
                 "lng": None,
                 "image_urls": [],
+                "approval_status": "Approved",
+                "admin_note": "",
                 "created_at": now,
                 "updated_at": now,
             }
@@ -867,12 +653,36 @@ def role_required(role: str):
                 return redirect(url_for("login"))
             if g.user["role"] != role:
                 flash("You are not allowed to access this page.", "error")
+                if g.user["role"] == "Admin":
+                    return redirect(url_for("admin_dashboard"))
+                if g.user["role"] == "Owner":
+                    return redirect(url_for("owner_dashboard"))
                 return redirect(url_for("profile"))
             return view(*args, **kwargs)
 
         return wrapped
 
     return decorator
+
+
+def admin_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if g.user is None:
+            if request.path.startswith("/api/"):
+                return jsonify({"error": "Admin authentication required."}), 401
+            flash("Please login as Admin to access this page.", "error")
+            return redirect(url_for("admin_login"))
+        if g.user.get("role") != "Admin":
+            if request.path.startswith("/api/"):
+                return jsonify({"error": "Forbidden: Admin access required."}), 403
+            flash("Unauthorized: Admin access required.", "error")
+            if g.user.get("role") == "Owner":
+                return redirect(url_for("owner_dashboard"))
+            return redirect(url_for("profile"))
+        return view(*args, **kwargs)
+
+    return wrapped
 
 
 def pg_row_to_dict(row: dict[str, Any]) -> dict[str, Any]:
@@ -1173,9 +983,63 @@ def validate_pg_form(existing_images: list[str]) -> tuple[dict[str, Any] | None,
     }, None
 
 
+def generate_api_token(user_id: int) -> str:
+    serializer = URLSafeTimedSerializer(app.config["SECRET_KEY"])
+    return serializer.dumps({"user_id": int(user_id)}, salt="mobile-api-auth-salt")
+
+
+def verify_api_token(token: str, expiration: int = 60 * 60 * 24 * 30) -> int | None:
+    serializer = URLSafeTimedSerializer(app.config["SECRET_KEY"])
+    try:
+        payload = serializer.loads(token, salt="mobile-api-auth-salt", max_age=expiration)
+        uid = payload.get("user_id")
+        return int(uid) if uid is not None else None
+    except (SignatureExpired, BadSignature, TypeError, ValueError):
+        return None
+
+
+def serialize_api_user(user: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": user["id"],
+        "role": user["role"],
+        "name": user["name"],
+        "email": user["email"],
+        "contact": user.get("contact") or "",
+        "gender": user.get("gender") or "",
+        "extra": user.get("extra") or "",
+    }
+
+
+@app.before_request
+def handle_api_preflight():
+    if request.method == "OPTIONS" and request.path.startswith("/api/"):
+        return ("", 204)
+    return None
+
+
+@app.after_request
+def add_api_cors_headers(response):
+    if request.path.startswith("/api/"):
+        origin = request.headers.get("Origin")
+        response.headers["Access-Control-Allow-Origin"] = origin if origin else "*"
+        response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
+        response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+        response.headers["Access-Control-Allow-Credentials"] = "true"
+        response.headers["Vary"] = "Origin"
+    return response
+
+
 @app.before_request
 def load_user() -> None:
-    g.user = current_user()
+    user = current_user()
+    if user is None and request.path.startswith("/api/"):
+        auth_header = request.headers.get("Authorization", "").strip()
+        if auth_header.lower().startswith("bearer "):
+            token = auth_header[7:].strip()
+            uid = verify_api_token(token)
+            if uid is not None:
+                user = clean_doc(get_db().users.find_one({"id": uid}, {"_id": 0}))
+    g.user = user
 
 
 @app.route("/")
@@ -1189,8 +1053,41 @@ def index():
 @app.route("/login.html")
 def login():
     if g.user:
+        if g.user["role"] == "Admin":
+            return redirect(url_for("admin_dashboard"))
+        if g.user["role"] == "Owner":
+            return redirect(url_for("owner_dashboard"))
         return redirect(url_for("profile"))
     return render_template("login.html")
+
+
+@app.route("/admin/login", methods=["GET", "POST"])
+def admin_login():
+    if g.user and g.user.get("role") == "Admin":
+        return redirect(url_for("admin_dashboard"))
+
+    if request.method == "POST":
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
+        db = get_db()
+        user = db.users.find_one({"email": email, "role": "Admin"}, {"_id": 0})
+        if user is None or not check_password_hash(user["password_hash"], password):
+            flash("Invalid admin email or password.", "error")
+            return render_template("admin_login.html")
+
+        session.clear()
+        session["user_id"] = user["id"]
+        flash("Welcome to the PG Buddy Admin Dashboard.", "success")
+        return redirect(url_for("admin_dashboard"))
+
+    return render_template("admin_login.html")
+
+
+@app.route("/admin/logout")
+def admin_logout():
+    session.clear()
+    flash("Admin logged out successfully.", "success")
+    return redirect(url_for("admin_login"))
 
 
 def create_user_document(
@@ -1226,33 +1123,38 @@ def auth_register():
     name = request.form.get("name", "").strip()
     email = request.form.get("email", "").strip().lower()
     password = request.form.get("password", "")
+    confirm_password = request.form.get("confirm_password", "")
     gender = request.form.get("gender", "").strip()
     extra = request.form.get("extra", "").strip()
     contact = request.form.get("contact", "").strip()
 
     if role not in {"Student", "Owner"}:
-        flash("Select a valid role.", "error")
-        return redirect(url_for("login"))
+        flash("Please select Student or PG Owner.", "error")
+        return redirect(url_for("login", mode="signup"))
 
-    if not all([name, email, password, gender, contact]):
+    if not all([name, email, password, confirm_password, gender, contact]):
         flash("Please fill all required registration fields.", "error")
-        return redirect(url_for("login"))
+        return redirect(url_for("login", mode="signup"))
 
     if "@" not in email:
         flash("Please enter a valid email address.", "error")
-        return redirect(url_for("login"))
+        return redirect(url_for("login", mode="signup"))
 
     if len(password) < 6:
         flash("Password must be at least 6 characters.", "error")
-        return redirect(url_for("login"))
+        return redirect(url_for("login", mode="signup"))
+
+    if password != confirm_password:
+        flash("Passwords do not match.", "error")
+        return redirect(url_for("login", mode="signup"))
 
     if not is_digits_10(contact):
-        flash("Contact number must be exactly 10 digits.", "error")
-        return redirect(url_for("login"))
+        flash("Mobile number must be exactly 10 digits.", "error")
+        return redirect(url_for("login", mode="signup"))
 
     if role == "Student" and not extra:
         flash("College name is required for students.", "error")
-        return redirect(url_for("login"))
+        return redirect(url_for("login", mode="signup"))
 
     if role == "Owner" and not extra:
         extra = "PG Owner"
@@ -1260,7 +1162,7 @@ def auth_register():
     db = get_db()
     if db.users.find_one({"email": email}, {"_id": 1}):
         flash("Email is already registered. Please login instead.", "error")
-        return redirect(url_for("login"))
+        return redirect(url_for("login", mode="signup"))
 
     create_user_document(
         db,
@@ -1273,18 +1175,17 @@ def auth_register():
         contact=contact,
     )
 
-    flash(f"{role} account created successfully. Please login.", "success")
+    flash(f"{role} account created successfully. Please login with your email and password.", "success")
     return redirect(url_for("login"))
 
 
 @app.post("/auth/login")
 def auth_login():
-    role = request.form.get("role", "").strip().title()
     email = request.form.get("email", "").strip().lower()
     password = request.form.get("password", "")
 
-    if role not in {"Student", "Owner"}:
-        flash("Select a valid login role.", "error")
+    if not email or not password:
+        flash("Please enter both email and password.", "error")
         return redirect(url_for("login"))
 
     db = get_db()
@@ -1294,14 +1195,19 @@ def auth_login():
         flash("Invalid email or password.", "error")
         return redirect(url_for("login"))
 
-    if user["role"] != role:
-        flash(f"This account is registered as {user['role']}.", "error")
+    if user.get("is_blocked"):
+        flash("Your account has been blocked by the administrator.", "error")
         return redirect(url_for("login"))
 
+    # Role is ALWAYS retrieved from the database, never from the frontend
+    db_role = user.get("role", "Student")
     session.clear()
     session["user_id"] = user["id"]
 
-    if role == "Owner":
+    if db_role == "Admin":
+        flash("Welcome to the PG Buddy Admin Dashboard.", "success")
+        return redirect(url_for("admin_dashboard"))
+    if db_role == "Owner":
         return redirect(url_for("owner_dashboard"))
     return redirect(url_for("profile"))
 
@@ -1333,21 +1239,30 @@ def forgot_password():
 
 @app.route("/reset-password/<token>", methods=["GET", "POST"])
 def reset_password(token):
-    email = verify_reset_token(token)
-    if not email:
-        flash("The password reset link is invalid or has expired.", "error")
+    email, jti = verify_reset_token(token)
+    if not email or not jti:
+        flash("The password reset link is invalid, expired, or has already been used.", "error")
         return redirect(url_for("forgot_password"))
 
     if request.method == "POST":
         new_password = request.form.get("password", "")
+        confirm_password = request.form.get("confirm_password", new_password)
         if len(new_password) < 6:
             flash("Password must be at least 6 characters.", "error")
+            return render_template("reset_password.html", token=token)
+        if new_password != confirm_password:
+            flash("Passwords do not match.", "error")
             return render_template("reset_password.html", token=token)
 
         db = get_db()
         db.users.update_one(
             {"email": email},
             {"$set": {"password_hash": generate_password_hash(new_password)}},
+        )
+        # Invalidate this reset token immediately so it cannot be reused
+        db.password_reset_tokens.update_one(
+            {"jti": jti},
+            {"$set": {"used": True, "used_at": utc_now_str()}},
         )
 
         flash("Your password has been updated! You can now log in.", "success")
@@ -1409,12 +1324,11 @@ def api_auth_register():
 @app.post("/api/auth/login")
 def api_auth_login():
     data = request.get_json() or {}
-    role = data.get("role", "").strip().title()
     email = data.get("email", "").strip().lower()
     password = data.get("password", "")
 
-    if role not in {"Student", "Owner"}:
-        return jsonify({"error": "Select a valid login role."}), 400
+    if not email or not password:
+        return jsonify({"error": "Please enter both email and password."}), 400
 
     db = get_db()
     user = db.users.find_one({"email": email}, {"_id": 0})
@@ -1422,20 +1336,26 @@ def api_auth_login():
     if user is None or not check_password_hash(user["password_hash"], password):
         return jsonify({"error": "Invalid email or password."}), 401
 
-    if user["role"] != role:
-        return jsonify({"error": f"This account is registered as {user['role']}."}), 401
+    if user.get("is_blocked"):
+        return jsonify({"error": "Your account has been blocked by the administrator."}), 403
 
+    # Role is ALWAYS retrieved from the database
+    db_role = user.get("role", "Student")
     session.clear()
     session["user_id"] = user["id"]
 
+    if db_role == "Admin":
+        redirect_url = url_for("admin_dashboard")
+    elif db_role == "Owner":
+        redirect_url = url_for("owner_dashboard")
+    else:
+        redirect_url = url_for("profile")
+
     return jsonify({
         "message": "Login successful.",
-        "user": {
-            "id": user["id"],
-            "role": user["role"],
-            "name": user["name"],
-            "email": user["email"]
-        }
+        "token": generate_api_token(user["id"]),
+        "user": serialize_api_user(user),
+        "redirect": redirect_url,
     })
 
 
@@ -1443,12 +1363,7 @@ def api_auth_login():
 def api_auth_me():
     if g.user:
         return jsonify({
-            "user": {
-                "id": g.user["id"],
-                "role": g.user["role"],
-                "name": g.user["name"],
-                "email": g.user["email"]
-            }
+            "user": serialize_api_user(g.user),
         })
     return jsonify({"user": None}), 401
 
@@ -1463,6 +1378,8 @@ def api_auth_logout():
 @app.route("/profile.html")
 @login_required
 def profile():
+    if g.user["role"] == "Admin":
+        return redirect(url_for("admin_dashboard"))
     if g.user["role"] == "Owner":
         return redirect(url_for("owner_dashboard"))
 
@@ -1529,6 +1446,7 @@ def profile():
             if not student_notifications_seen_at or str(item.get("time") or "") > student_notifications_seen_at
         ),
         student_updates_token=get_student_updates_token(g.user["id"]),
+        direct_messages=get_user_direct_messages(db, int(g.user["id"])),
     )
 
 
@@ -1727,18 +1645,30 @@ def delete_owner_account():
     return redirect(url_for("index"))
 
 
-def search_pgs(query: str) -> list[dict[str, Any]]:
-    if not query:
+def search_pgs(query: str, *, return_all_if_empty: bool = False) -> list[dict[str, Any]]:
+    if not query and not return_all_if_empty:
         return []
 
     db = get_db()
-    pattern = re.compile(re.escape(query), re.IGNORECASE)
-    mongo_query: dict[str, Any] = {"$or": [{"area": pattern}, {"city": pattern}]}
+    mongo_query: dict[str, Any] = {
+        "$and": [
+            {
+                "$or": [
+                    {"approval_status": {"$exists": False}},
+                    {"approval_status": "Approved"},
+                    {"approval_status": ""},
+                ]
+            }
+        ]
+    }
+    if query:
+        pattern = re.compile(re.escape(query), re.IGNORECASE)
+        mongo_query["$and"].append({"$or": [{"area": pattern}, {"city": pattern}, {"name": pattern}]})
 
     if g.user and g.user["role"] == "Student":
         student_gender = (g.user.get("gender") or "").strip().lower()
         if student_gender in {"male", "female"}:
-            mongo_query["gender"] = re.compile(rf"^{re.escape(student_gender)}$", re.IGNORECASE)
+            mongo_query["$and"].append({"gender": re.compile(rf"^{re.escape(student_gender)}$", re.IGNORECASE)})
 
     rows = list(
         db.pgs.find(mongo_query, {"_id": 0}).sort(
@@ -1763,6 +1693,17 @@ def search_pgs(query: str) -> list[dict[str, Any]]:
     return result
 
 
+@app.get("/api/health")
+def api_health():
+    db = get_db()
+    db.command("ping")
+    return jsonify({
+        "status": "ok",
+        "database": db.name,
+        "pg_count": int(db.pgs.count_documents({})),
+    })
+
+
 @app.route("/home")
 @app.route("/home.html")
 def home():
@@ -1778,8 +1719,156 @@ def home():
 @app.route("/api/pgs")
 def api_pgs():
     query = request.args.get("q", "").strip().lower()
-    pgs = search_pgs(query)
+    pgs = search_pgs(query, return_all_if_empty=True)
     return jsonify({"pgs": pgs, "query": query})
+
+
+@app.get("/api/pgs/<int:pg_id>")
+def api_pg_detail(pg_id: int):
+    db = get_db()
+    pg_row = clean_doc(db.pgs.find_one({"id": pg_id}, {"_id": 0}))
+    if pg_row is None:
+        return jsonify({"error": "PG not found."}), 404
+    owner = None
+    if pg_row.get("owner_id") is not None:
+        owner = db.users.find_one({"id": pg_row["owner_id"]}, {"_id": 0, "name": 1, "email": 1})
+    pg_row["owner_name"] = (owner or {}).get("name", "")
+    pg_row["owner_email"] = (owner or {}).get("email", "")
+    return jsonify({"pg": pg_row_to_dict(pg_row)})
+
+
+@app.get("/api/enrollments/mine")
+def api_my_enrollments():
+    if g.user is None:
+        return jsonify({"error": "Please login first."}), 401
+    db = get_db()
+    rows = list(
+        db.enrollment_requests.find({"student_id": g.user["id"]}, {"_id": 0}).sort("id", DESCENDING)
+    )
+    pg_ids = {int(r["pg_id"]) for r in rows if r.get("pg_id") is not None}
+    pg_names = {}
+    if pg_ids:
+        for pg in db.pgs.find({"id": {"$in": list(pg_ids)}}, {"_id": 0, "id": 1, "name": 1}):
+            pg_names[int(pg["id"])] = pg["name"]
+    for row in rows:
+        row["pg_name"] = pg_names.get(int(row["pg_id"]), "PG")
+    return jsonify({"requests": rows})
+
+
+@app.post("/api/enrollments/request")
+def api_create_enrollment_request():
+    if g.user is None:
+        return jsonify({"error": "Please login first."}), 401
+    if g.user["role"] != "Student":
+        return jsonify({"error": "Only students can enroll in PGs."}), 403
+
+    data = request.get_json() or {}
+    pg_id = parse_int(str(data.get("pg_id", "")), min_value=1)
+    student_name = str(data.get("studentName") or g.user.get("name") or "").strip()
+    contact = str(data.get("contact") or g.user.get("contact") or "").strip()
+    email = str(data.get("email") or g.user.get("email") or "").strip().lower()
+    college = str(data.get("college") or g.user.get("extra") or "").strip()
+    college_id = str(data.get("collegeId") or "").strip()
+    address = str(data.get("address") or "").strip()
+    parents_name = str(data.get("parentsName") or "").strip()
+    parents_contact = str(data.get("parentsContact") or "").strip()
+
+    if not pg_id or not all([student_name, contact, email, college, college_id, address, parents_name, parents_contact]):
+        return jsonify({"error": "Please fill all enrollment fields."}), 400
+    if not is_digits_10(contact) or not is_digits_10(parents_contact):
+        return jsonify({"error": "Contact numbers must be exactly 10 digits."}), 400
+
+    db = get_db()
+    pg = db.pgs.find_one({"id": pg_id}, {"_id": 0, "id": 1, "name": 1})
+    if pg is None:
+        return jsonify({"error": "PG not found."}), 404
+
+    current = get_active_enrollment_for_student(g.user["id"])
+    if current is not None:
+        return jsonify({"error": "You are already enrolled in a PG. Please exit current PG first."}), 400
+
+    existing = db.enrollment_requests.find_one(
+        {"pg_id": pg_id, "student_id": g.user["id"], "status": "Pending"},
+        {"_id": 0, "id": 1},
+    )
+    if existing:
+        return jsonify({"error": "You already have a pending enrollment request for this PG."}), 400
+
+    req_doc = {
+        "id": get_next_sequence(db, "enrollment_requests"),
+        "pg_id": pg_id,
+        "student_id": g.user["id"],
+        "student_name": student_name,
+        "contact": contact,
+        "email": email,
+        "college": college,
+        "college_id": college_id,
+        "college_id_image": "",
+        "address": address,
+        "parents_name": parents_name,
+        "parents_contact": parents_contact,
+        "status": "Pending",
+        "requested_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "responded_at": None,
+        "owner_note": "",
+    }
+    db.enrollment_requests.insert_one(req_doc)
+    return jsonify({
+        "message": f"Enrollment request submitted for {pg['name']}.",
+        "request": {**clean_doc(req_doc), "pg_name": pg["name"]},
+    })
+
+
+@app.get("/api/complaints")
+def api_list_complaints():
+    db = get_db()
+    query: dict[str, Any] = {}
+    if g.user and g.user["role"] == "Student":
+        query["user_id"] = g.user["id"]
+    rows = list(
+        db.complaints.find(query, {"_id": 0, "email": 0}).sort("id", DESCENDING).limit(20)
+    )
+    return jsonify({"complaints": rows})
+
+
+@app.post("/api/complaints")
+def api_create_complaint():
+    data = request.get_json() or {}
+    name = str(data.get("name") or (g.user.get("name") if g.user else "") or "").strip()
+    email = str(data.get("email") or (g.user.get("email") if g.user else "") or "").strip().lower()
+    pg_name = str(data.get("pg") or "").strip()
+    pg_id = parse_int(str(data.get("pg_id") or ""), min_value=1)
+    complaint_type = str(data.get("type") or "Complaint").strip()
+    message = str(data.get("message") or "").strip()
+
+    if complaint_type not in {"Complaint", "Feedback"}:
+        complaint_type = "Complaint"
+    if not name or not email or not message:
+        return jsonify({"error": "Name, email, and message are required."}), 400
+    if complaint_type == "Complaint" and not pg_name:
+        return jsonify({"error": "Please include PG name for this complaint."}), 400
+
+    db = get_db()
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    doc = {
+        "id": get_next_sequence(db, "complaints"),
+        "user_id": g.user["id"] if g.user else None,
+        "pg_id": pg_id,
+        "name": name,
+        "email": email,
+        "pg_name": pg_name,
+        "type": complaint_type,
+        "message": message,
+        "status": "Pending",
+        "owner_note": "",
+        "created_at": now,
+        "updated_at": now,
+    }
+    db.complaints.insert_one(doc)
+    return jsonify({
+        "message": "Your complaint/feedback has been submitted.",
+        "complaint": {k: v for k, v in clean_doc(doc).items() if k != "email"},
+    })
 
 @app.route("/pg/<int:pg_id>", methods=["GET", "POST"])
 @login_required
@@ -1874,7 +1963,10 @@ def pg_details(pg_id: int):
         flash(f"Enrollment request submitted for {pg['name']}. The owner will review and respond soon.", "success")
         return redirect(url_for("profile"))
 
-    return render_template("pg_details.html", pg=pg)
+    pg_resources = list(
+        db.pg_resources.find({"pg_id": pg_id}, {"_id": 0}).sort("id", DESCENDING)
+    )
+    return render_template("pg_details.html", pg=pg, pg_resources=pg_resources)
 
 
 @app.route("/pg-details.html")
@@ -1926,6 +2018,7 @@ def owner_dashboard():
         notification_badge_count=notification_badge_count,
         pending_enrollments_count=pending_enrollments_count,
         owner_updates_token=get_owner_updates_token(g.user["id"]),
+        direct_messages=get_user_direct_messages(db, int(g.user["id"])),
     )
 
 
@@ -1981,11 +2074,13 @@ def owner_create_pg():
             "lat": pg_data["lat"],
             "lng": pg_data["lng"],
             "image_urls": pg_data["image_urls"],
+            "approval_status": "Pending",
+            "admin_note": "",
             "created_at": now,
             "updated_at": now,
         }
     )
-    flash("PG added successfully.", "success")
+    flash("PG added successfully and submitted for admin approval.", "success")
     return redirect(url_for("owner_dashboard"))
 
 
@@ -2239,6 +2334,7 @@ def owner_enrollment_requests():
         rejected_requests=rejected_requests,
         notification_count=len(pending_requests),
         owner_updates_token=get_owner_updates_token(g.user["id"]),
+        direct_messages=get_user_direct_messages(db, int(g.user["id"])),
     )
 
 
@@ -2423,11 +2519,43 @@ def complaints():
     return render_template("complaints.html", enrolled_pg=enrolled_pg)
 
 
+RESOURCE_CATEGORY_ICONS = {
+    "Hospitals and Clinics": "🏥",
+    "Medical Stores": "💊",
+    "Restaurants and Hotels": "🍽️",
+    "Grocery Stores": "🛒",
+    "Colleges and Educational Institutions": "🎓",
+    "Bus Stops": "🚌",
+    "Railway Stations": "🚆",
+    "ATMs and Banks": "🏦",
+    "Police Stations": "👮",
+    "Shopping Centers": "🛍️",
+    "Other Essential Services": "📍",
+    "Mess & Food": "🍽️",
+    "Laundry": "🧺",
+    "Medical": "🏥",
+    "Shops": "🛒",
+    "Transport": "🚍",
+    "Study Centers": "📚",
+    "Gym": "🏋️",
+}
+
+LEGACY_TO_ADMIN_CATEGORIES = {
+    "Medical": {"Hospitals and Clinics", "Medical Stores"},
+    "Mess & Food": {"Restaurants and Hotels"},
+    "Shops": {"Grocery Stores", "Shopping Centers"},
+    "Transport": {"Bus Stops", "Railway Stations"},
+    "Study Centers": {"Colleges and Educational Institutions"},
+}
+
+
 @app.route("/resources")
 @app.route("/resources.html")
 def resources():
     resource_types: list[str] = []
+    pg_resources: list[dict[str, Any]] = []
     enrolled_pg = None
+    db = get_db()
 
     if g.user and g.user["role"] == "Student":
         enrollment = get_active_enrollment_for_student(g.user["id"])
@@ -2441,9 +2569,40 @@ def resources():
                 normalized = normalize_resource_name(item["name"])
                 if normalized not in found_types:
                     found_types.append(normalized)
+
+            pg_resources = list(
+                db.pg_resources.find({"pg_id": int(enrollment["pg_id"])}, {"_id": 0}).sort("id", DESCENDING)
+            )
+            for res in pg_resources:
+                cat = str(res.get("category") or "").strip()
+                if cat and cat not in found_types:
+                    found_types.append(cat)
+
             resource_types = found_types
 
-    return render_template("resources.html", resource_types=resource_types, enrolled_pg=enrolled_pg)
+    # Also allow ?pg_id=... to view a specific PG's admin-added resources
+    selected_pg = None
+    selected_pg_id = request.args.get("pg_id", type=int)
+    if selected_pg_id:
+        pg_doc = clean_doc(db.pgs.find_one({"id": selected_pg_id}, {"_id": 0}))
+        if pg_doc:
+            selected_pg = pg_row_to_dict(pg_doc)
+            pg_resources = list(
+                db.pg_resources.find({"pg_id": selected_pg_id}, {"_id": 0}).sort("id", DESCENDING)
+            )
+            for res in pg_resources:
+                cat = str(res.get("category") or "").strip()
+                if cat and cat not in resource_types:
+                    resource_types.append(cat)
+
+    return render_template(
+        "resources.html",
+        resource_types=resource_types,
+        pg_resources=pg_resources,
+        enrolled_pg=enrolled_pg,
+        selected_pg=selected_pg,
+        category_icons=RESOURCE_CATEGORY_ICONS,
+    )
 
 
 @app.route("/resource-details")
@@ -2452,7 +2611,14 @@ def resources():
 @role_required("Student")
 def resource_details():
     resource_type = request.args.get("type", "").strip()
+    is_admin_category = resource_type in ADMIN_RESOURCE_CATEGORIES
     config = RESOURCE_TYPES.get(resource_type)
+    if config is None and is_admin_category:
+        config = {
+            "icon": RESOURCE_CATEGORY_ICONS.get(resource_type, "📍"),
+            "distance": "Varies by listing",
+            "description": f"Nearby {resource_type} added by the PG Buddy Admin for your selected PG.",
+        }
     if config is None:
         flash("Resource type not found.", "error")
         return redirect(url_for("resources"))
@@ -2462,13 +2628,42 @@ def resource_details():
         flash("Please enroll in a PG first to view resource details.", "error")
         return redirect(url_for("resources"))
 
-    providers, providers_city = get_resource_providers(enrollment["pg_city"], resource_type)
+    db = get_db()
+    target_categories = {resource_type} | LEGACY_TO_ADMIN_CATEGORIES.get(resource_type, set())
+    admin_rows = list(
+        db.pg_resources.find(
+            {
+                "pg_id": int(enrollment["pg_id"]),
+                "category": {"$in": list(target_categories)},
+            },
+            {"_id": 0},
+        ).sort("id", DESCENDING)
+    )
+    admin_providers = [
+        {
+            "id": row.get("id"),
+            "name": row.get("name", ""),
+            "number": row.get("contact") or "Not provided",
+            "distance": row.get("distance", ""),
+            "address": row.get("address", ""),
+            "maps_url": row.get("maps_url", ""),
+            "lat": row.get("lat"),
+            "lng": row.get("lng"),
+            "description": row.get("description", ""),
+            "is_admin_added": True,
+        }
+        for row in admin_rows
+    ]
+
+    city_providers, providers_city = get_resource_providers(enrollment["pg_city"], resource_type)
+    providers = admin_providers if is_admin_category else (admin_providers + list(city_providers))
+
     return render_template(
         "resource_details.html",
         resource_type=resource_type,
         config=config,
         providers=providers,
-        providers_city=providers_city,
+        providers_city=f"{enrollment['pg_name']} ({providers_city})",
         enrolled_pg=dict(enrollment),
     )
 
@@ -2536,13 +2731,26 @@ def hospital_details():
         flash("Please enroll in a PG first.", "error")
         return redirect(url_for("emergency"))
 
-    city = (enrollment["pg_city"] or "").strip()
-    city_key = ""
-    for known_city in HOSPITALS_BY_CITY:
-        if known_city.lower() == city.lower():
-            city_key = known_city
-            break
-    hospitals = HOSPITALS_BY_CITY.get(city_key, [])
+    db = get_db()
+    rows = list(
+        db.pg_resources.find(
+            {
+                "pg_id": int(enrollment["pg_id"]),
+                "category": {"$in": ["Hospitals and Clinics", "Medical Stores"]},
+            },
+            {"_id": 0},
+        ).sort("id", DESCENDING)
+    )
+    hospitals = [
+        {
+            "name": r.get("name", ""),
+            "distance": r.get("distance", ""),
+            "address": r.get("address", ""),
+            "phone": r.get("contact") or "",
+            "services": r.get("description") or r.get("category", ""),
+        }
+        for r in rows
+    ]
 
     return render_template(
         "hospital_details.html",
@@ -2676,6 +2884,750 @@ def reset_all_users_data():
     return redirect(url_for("reset_local_data"))
 
 
+# ==================== ADMIN PANEL & DIRECT MESSAGING ====================
+
+
+def get_user_direct_messages(db: Database, user_id: int) -> list[dict[str, Any]]:
+    rows = list(
+        db.direct_messages.find(
+            {"$or": [{"receiver_id": user_id}, {"sender_id": user_id}]},
+            {"_id": 0},
+        ).sort("id", DESCENDING)
+    )
+    user_ids = {
+        int(uid)
+        for row in rows
+        for uid in (row.get("sender_id"), row.get("receiver_id"))
+        if uid is not None
+    }
+    user_map = {}
+    if user_ids:
+        for u in db.users.find(
+            {"id": {"$in": list(user_ids)}},
+            {"_id": 0, "id": 1, "name": 1, "role": 1, "email": 1},
+        ):
+            user_map[int(u["id"])] = u
+    for row in rows:
+        sender = user_map.get(int(row["sender_id"])) if row.get("sender_id") is not None else None
+        row["sender_name"] = (sender or {}).get("name", "Admin")
+        row["sender_role"] = (sender or {}).get("role", row.get("sender_role", "Admin"))
+    return rows
+
+
+@app.get("/api/messages/inbox")
+def api_user_messages_inbox():
+    if g.user is None:
+        return jsonify({"error": "Authentication required."}), 401
+    db = get_db()
+    messages = get_user_direct_messages(db, int(g.user["id"]))
+    unread_count = sum(
+        1 for m in messages if int(m.get("receiver_id", -1)) == int(g.user["id"]) and not m.get("is_read")
+    )
+    return jsonify({"messages": messages, "unread_count": unread_count})
+
+
+@app.post("/api/messages/<int:msg_id>/read")
+def api_mark_direct_message_read(msg_id: int):
+    if g.user is None:
+        return jsonify({"error": "Authentication required."}), 401
+    db = get_db()
+    result = db.direct_messages.update_one(
+        {"id": msg_id, "receiver_id": int(g.user["id"])},
+        {"$set": {"is_read": True, "read_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}},
+    )
+    if result.matched_count == 0:
+        return jsonify({"error": "Message not found."}), 404
+    return jsonify({"ok": True})
+
+
+@app.route("/admin")
+@app.route("/admin/dashboard")
+@admin_required
+def admin_dashboard():
+    return render_template(
+        "admin_dashboard.html",
+        admin=g.user,
+        resource_categories=ADMIN_RESOURCE_CATEGORIES,
+    )
+
+
+@app.get("/api/admin/overview")
+@admin_required
+def api_admin_overview():
+    db = get_db()
+    total_students = int(db.users.count_documents({"role": "Student"}))
+    total_owners = int(db.users.count_documents({"role": "Owner"}))
+    total_pgs = int(db.pgs.count_documents({}))
+    total_enrolled = int(db.enrollments.count_documents({"active": 1}))
+    total_resources = int(db.pg_resources.count_documents({}))
+    pending_pgs = int(db.pgs.count_documents({"approval_status": "Pending"}))
+    total_complaints = int(db.complaints.count_documents({}))
+    pending_complaints = int(db.complaints.count_documents({"status": "Pending"}))
+    in_progress_complaints = int(db.complaints.count_documents({"status": "In Progress"}))
+    resolved_complaints = int(db.complaints.count_documents({"status": "Resolved"}))
+    approved_pgs = int(
+        db.pgs.count_documents(
+            {
+                "$or": [
+                    {"approval_status": {"$exists": False}},
+                    {"approval_status": "Approved"},
+                    {"approval_status": ""},
+                ]
+            }
+        )
+    )
+    rejected_pgs = int(db.pgs.count_documents({"approval_status": "Rejected"}))
+
+    recent_pending_pgs = list(
+        db.pgs.find({"approval_status": "Pending"}, {"_id": 0}).sort("id", DESCENDING).limit(5)
+    )
+    recent_complaints = list(
+        db.complaints.find({}, {"_id": 0}).sort("id", DESCENDING).limit(5)
+    )
+
+    return jsonify({
+        "stats": {
+            "total_students": total_students,
+            "total_owners": total_owners,
+            "total_pgs": total_pgs,
+            "total_enrolled": total_enrolled,
+            "total_resources": total_resources,
+            "pending_pg_approvals": pending_pgs,
+            "total_complaints": total_complaints,
+            "pending_complaints": pending_complaints,
+            "notification_count": pending_pgs + pending_complaints,
+        },
+        "charts": {
+            "pg_status": {
+                "Approved": approved_pgs,
+                "Pending": pending_pgs,
+                "Rejected": rejected_pgs,
+            },
+            "complaints_status": {
+                "Pending": pending_complaints,
+                "In Progress": in_progress_complaints,
+                "Resolved": resolved_complaints,
+            },
+        },
+        "recent_pending_pgs": [pg_row_to_dict(p) for p in recent_pending_pgs],
+        "recent_complaints": recent_complaints,
+    })
+
+
+@app.get("/api/admin/pgs")
+@admin_required
+def api_admin_list_pgs():
+    db = get_db()
+    q = request.args.get("q", "").strip()
+    status = request.args.get("status", "").strip()
+    owner_q = request.args.get("owner", "").strip().lower()
+
+    mongo_query: dict[str, Any] = {}
+    if q:
+        pattern = re.compile(re.escape(q), re.IGNORECASE)
+        mongo_query["$or"] = [{"name": pattern}, {"area": pattern}, {"city": pattern}]
+    if status == "Approved":
+        status_filter = {
+            "$or": [
+                {"approval_status": {"$exists": False}},
+                {"approval_status": "Approved"},
+                {"approval_status": ""},
+            ]
+        }
+        mongo_query = {"$and": [mongo_query, status_filter]} if mongo_query else status_filter
+    elif status in {"Pending", "Rejected"}:
+        mongo_query["approval_status"] = status
+
+    rows = list(db.pgs.find(mongo_query, {"_id": 0}).sort("id", DESCENDING))
+    owner_ids = {int(r["owner_id"]) for r in rows if r.get("owner_id") is not None}
+    owners = {}
+    if owner_ids:
+        for u in db.users.find({"id": {"$in": list(owner_ids)}}, {"_id": 0, "id": 1, "name": 1, "email": 1}):
+            owners[int(u["id"])] = u
+
+    result = []
+    for row in rows:
+        pg = pg_row_to_dict(row)
+        owner = owners.get(int(pg["owner_id"])) if pg.get("owner_id") is not None else None
+        pg["owner_name"] = (owner or {}).get("name", "Default Listing")
+        pg["owner_email"] = (owner or {}).get("email", "")
+        pg["approval_status"] = pg.get("approval_status") or "Approved"
+        pg["enrolled_count"] = int(db.enrollments.count_documents({"pg_id": pg["id"], "active": 1}))
+        pg["resource_count"] = int(db.pg_resources.count_documents({"pg_id": pg["id"]}))
+        if owner_q and owner_q not in pg["owner_name"].lower() and owner_q not in pg["owner_email"].lower():
+            continue
+        result.append(pg)
+
+    return jsonify({"pgs": result})
+
+
+@app.post("/api/admin/pgs")
+@admin_required
+def api_admin_create_pg():
+    data = request.get_json() or {}
+    name = str(data.get("name") or "").strip()
+    area = str(data.get("area") or "").strip()
+    city = str(data.get("city") or "").strip()
+    gender = str(data.get("gender") or "").strip()
+    facilities = str(data.get("facilities") or "").strip()
+    warden_contact = str(data.get("warden_contact") or "").strip()
+    owner_contact = str(data.get("owner_contact") or "").strip()
+    rent = parse_int(str(data.get("rent") or ""), min_value=1)
+    vacant_seats = parse_int(str(data.get("vacant_seats") if data.get("vacant_seats") is not None else ""), min_value=0)
+    owner_id = parse_int(str(data.get("owner_id") or ""), min_value=1)
+    lat = parse_lat_lng(str(data.get("lat") if data.get("lat") is not None else ""), minimum=-90, maximum=90)
+    lng = parse_lat_lng(str(data.get("lng") if data.get("lng") is not None else ""), minimum=-180, maximum=180)
+    approval_status = str(data.get("approval_status") or "Approved").strip()
+    if approval_status not in {"Approved", "Pending", "Rejected"}:
+        approval_status = "Approved"
+
+    if not all([name, area, city, gender]) or rent is None or vacant_seats is None:
+        return jsonify({"error": "Name, area, city, gender, valid rent, and vacant seats are required."}), 400
+    if gender not in {"Male", "Female"}:
+        return jsonify({"error": "PG gender must be Male or Female."}), 400
+
+    db = get_db()
+    now = utc_now_str()
+    doc = {
+        "id": get_next_sequence(db, "pgs"),
+        "owner_id": owner_id,
+        "name": name,
+        "area": area,
+        "city": city,
+        "rent": rent,
+        "facilities": facilities,
+        "gender": gender,
+        "vacant_seats": vacant_seats,
+        "warden_contact": warden_contact,
+        "owner_contact": owner_contact,
+        "lat": lat,
+        "lng": lng,
+        "image_urls": [],
+        "approval_status": approval_status,
+        "admin_note": str(data.get("admin_note") or "").strip(),
+        "created_at": now,
+        "updated_at": now,
+    }
+    db.pgs.insert_one(doc)
+    return jsonify({"message": "PG created successfully.", "pg": pg_row_to_dict(doc)}), 201
+
+
+@app.put("/api/admin/pgs/<int:pg_id>")
+@admin_required
+def api_admin_update_pg(pg_id: int):
+    db = get_db()
+    existing = db.pgs.find_one({"id": pg_id}, {"_id": 0})
+    if not existing:
+        return jsonify({"error": "PG not found."}), 404
+
+    data = request.get_json() or {}
+    updates: dict[str, Any] = {"updated_at": utc_now_str()}
+    for field in ("name", "area", "city", "facilities", "warden_contact", "owner_contact", "admin_note"):
+        if field in data:
+            updates[field] = str(data.get(field) or "").strip()
+    if "gender" in data and data["gender"] in {"Male", "Female"}:
+        updates["gender"] = data["gender"]
+    if "rent" in data:
+        rent = parse_int(str(data["rent"]), min_value=1)
+        if rent is None:
+            return jsonify({"error": "Rent must be a positive number."}), 400
+        updates["rent"] = rent
+    if "vacant_seats" in data:
+        seats = parse_int(str(data["vacant_seats"]), min_value=0)
+        if seats is None:
+            return jsonify({"error": "Vacant seats must be 0 or more."}), 400
+        updates["vacant_seats"] = seats
+    if "lat" in data:
+        updates["lat"] = parse_lat_lng(str(data["lat"] or ""), minimum=-90, maximum=90)
+    if "lng" in data:
+        updates["lng"] = parse_lat_lng(str(data["lng"] or ""), minimum=-180, maximum=180)
+    if "approval_status" in data and data["approval_status"] in {"Approved", "Pending", "Rejected"}:
+        updates["approval_status"] = data["approval_status"]
+
+    db.pgs.update_one({"id": pg_id}, {"$set": updates})
+    return jsonify({"message": "PG updated successfully."})
+
+
+@app.patch("/api/admin/pgs/<int:pg_id>/approval")
+@admin_required
+def api_admin_pg_approval(pg_id: int):
+    data = request.get_json() or {}
+    status = str(data.get("status") or "").strip()
+    note = str(data.get("note") or "").strip()
+    if status not in {"Approved", "Rejected", "Pending"}:
+        return jsonify({"error": "Invalid approval status."}), 400
+
+    db = get_db()
+    pg = db.pgs.find_one({"id": pg_id}, {"_id": 0})
+    if not pg:
+        return jsonify({"error": "PG not found."}), 404
+
+    db.pgs.update_one(
+        {"id": pg_id},
+        {"$set": {"approval_status": status, "admin_note": note, "updated_at": utc_now_str()}},
+    )
+    if pg.get("owner_id") is not None:
+        msg_body = f"Your PG listing '{pg['name']}' has been marked as {status} by the Admin."
+        if note:
+            msg_body = f"{msg_body} Note: {note}"
+        db.direct_messages.insert_one({
+            "id": get_next_sequence(db, "direct_messages"),
+            "sender_id": int(g.user["id"]),
+            "receiver_id": int(pg["owner_id"]),
+            "sender_role": "Admin",
+            "receiver_role": "Owner",
+            "subject": f"PG Listing {status}: {pg['name']}",
+            "body": msg_body,
+            "is_read": False,
+            "is_announcement": False,
+            "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "read_at": "",
+        })
+    return jsonify({"message": f"PG status updated to {status}."})
+
+
+@app.delete("/api/admin/pgs/<int:pg_id>")
+@admin_required
+def api_admin_delete_pg(pg_id: int):
+    db = get_db()
+    pg = db.pgs.find_one({"id": pg_id}, {"_id": 0, "id": 1, "image_urls": 1})
+    if not pg:
+        return jsonify({"error": "PG not found."}), 404
+
+    for image_path in parse_image_urls(pg.get("image_urls")):
+        remove_uploaded_file(image_path)
+    enrollment_ids = [int(e["id"]) for e in db.enrollments.find({"pg_id": pg_id}, {"_id": 0, "id": 1})]
+    if enrollment_ids:
+        db.owner_messages.delete_many({"enrollment_id": {"$in": enrollment_ids}})
+    db.enrollments.delete_many({"pg_id": pg_id})
+    db.enrollment_requests.delete_many({"pg_id": pg_id})
+    db.pg_resources.delete_many({"pg_id": pg_id})
+    db.pgs.delete_one({"id": pg_id})
+    return jsonify({"message": "PG and its associated records removed."})
+
+
+@app.get("/api/admin/pgs/<int:pg_id>/students")
+@admin_required
+def api_admin_pg_students(pg_id: int):
+    db = get_db()
+    rows = list(db.enrollments.find({"pg_id": pg_id, "active": 1}, {"_id": 0}).sort("id", DESCENDING))
+    return jsonify({"students": rows})
+
+
+@app.get("/api/admin/students")
+@admin_required
+def api_admin_list_students():
+    db = get_db()
+    q = request.args.get("q", "").strip()
+    mongo_query: dict[str, Any] = {"role": "Student"}
+    if q:
+        pattern = re.compile(re.escape(q), re.IGNORECASE)
+        mongo_query["$or"] = [{"name": pattern}, {"email": pattern}, {"extra": pattern}, {"contact": pattern}]
+
+    students = list(db.users.find(mongo_query, {"_id": 0, "password_hash": 0}).sort("id", DESCENDING))
+    result = []
+    for student in students:
+        enrollment = get_active_enrollment_for_student(int(student["id"]))
+        student["is_blocked"] = bool(student.get("is_blocked"))
+        student["enrolled_pg_name"] = enrollment["pg_name"] if enrollment else ""
+        student["enrolled_pg_city"] = enrollment["pg_city"] if enrollment else ""
+        student["complaint_count"] = int(db.complaints.count_documents({"user_id": student["id"]}))
+        result.append(student)
+    return jsonify({"students": result})
+
+
+@app.put("/api/admin/students/<int:student_id>")
+@admin_required
+def api_admin_update_student(student_id: int):
+    db = get_db()
+    student = db.users.find_one({"id": student_id, "role": "Student"}, {"_id": 0})
+    if not student:
+        return jsonify({"error": "Student not found."}), 404
+
+    data = request.get_json() or {}
+    updates: dict[str, Any] = {}
+    for field in ("name", "contact", "gender", "extra"):
+        if field in data:
+            updates[field] = str(data.get(field) or "").strip()
+    if updates.get("contact") and not is_digits_10(updates["contact"]):
+        return jsonify({"error": "Contact number must be 10 digits."}), 400
+    if updates:
+        db.users.update_one({"id": student_id, "role": "Student"}, {"$set": updates})
+    return jsonify({"message": "Student updated successfully."})
+
+
+@app.patch("/api/admin/students/<int:student_id>/block")
+@admin_required
+def api_admin_block_student(student_id: int):
+    data = request.get_json() or {}
+    blocked = bool(data.get("is_blocked"))
+    db = get_db()
+    result = db.users.update_one(
+        {"id": student_id, "role": "Student"},
+        {"$set": {"is_blocked": blocked}},
+    )
+    if result.matched_count == 0:
+        return jsonify({"error": "Student not found."}), 404
+    return jsonify({"message": f"Student account {'blocked' if blocked else 'unblocked'}."})
+
+
+@app.delete("/api/admin/students/<int:student_id>")
+@admin_required
+def api_admin_delete_student(student_id: int):
+    db = get_db()
+    student = db.users.find_one({"id": student_id, "role": "Student"}, {"_id": 0})
+    if not student:
+        return jsonify({"error": "Student not found."}), 404
+
+    active_enrollments = list(db.enrollments.find({"student_id": student_id, "active": 1}, {"_id": 0}))
+    for e in active_enrollments:
+        db.pgs.update_one({"id": e["pg_id"]}, {"$inc": {"vacant_seats": 1}, "$set": {"updated_at": utc_now_str()}})
+    enrollment_ids = [int(e["id"]) for e in db.enrollments.find({"student_id": student_id}, {"_id": 0, "id": 1})]
+    if enrollment_ids:
+        db.owner_messages.delete_many({"enrollment_id": {"$in": enrollment_ids}})
+    db.enrollments.delete_many({"student_id": student_id})
+    db.enrollment_requests.delete_many({"student_id": student_id})
+    db.complaints.delete_many({"user_id": student_id})
+    db.direct_messages.delete_many({"$or": [{"sender_id": student_id}, {"receiver_id": student_id}]})
+    db.users.delete_one({"id": student_id, "role": "Student"})
+    return jsonify({"message": "Student account removed."})
+
+
+@app.get("/api/admin/students/<int:student_id>/complaints")
+@admin_required
+def api_admin_student_complaints(student_id: int):
+    db = get_db()
+    rows = list(db.complaints.find({"user_id": student_id}, {"_id": 0}).sort("id", DESCENDING))
+    return jsonify({"complaints": rows})
+
+
+@app.get("/api/admin/owners")
+@admin_required
+def api_admin_list_owners():
+    db = get_db()
+    q = request.args.get("q", "").strip()
+    mongo_query: dict[str, Any] = {"role": "Owner"}
+    if q:
+        pattern = re.compile(re.escape(q), re.IGNORECASE)
+        mongo_query["$or"] = [{"name": pattern}, {"email": pattern}, {"contact": pattern}]
+    owners = list(db.users.find(mongo_query, {"_id": 0, "password_hash": 0}).sort("id", DESCENDING))
+    for owner in owners:
+        owner["is_blocked"] = bool(owner.get("is_blocked"))
+        owner["pg_count"] = int(db.pgs.count_documents({"owner_id": owner["id"]}))
+    return jsonify({"owners": owners})
+
+
+@app.patch("/api/admin/owners/<int:owner_id>/block")
+@admin_required
+def api_admin_block_owner(owner_id: int):
+    data = request.get_json() or {}
+    blocked = bool(data.get("is_blocked"))
+    db = get_db()
+    result = db.users.update_one({"id": owner_id, "role": "Owner"}, {"$set": {"is_blocked": blocked}})
+    if result.matched_count == 0:
+        return jsonify({"error": "PG owner not found."}), 404
+    return jsonify({"message": f"PG owner account {'blocked' if blocked else 'unblocked'}."})
+
+
+@app.delete("/api/admin/owners/<int:owner_id>")
+@admin_required
+def api_admin_delete_owner(owner_id: int):
+    db = get_db()
+    owner = db.users.find_one({"id": owner_id, "role": "Owner"}, {"_id": 0})
+    if not owner:
+        return jsonify({"error": "PG owner not found."}), 404
+    db.pgs.update_many({"owner_id": owner_id}, {"$set": {"owner_id": None}})
+    db.direct_messages.delete_many({"$or": [{"sender_id": owner_id}, {"receiver_id": owner_id}]})
+    db.users.delete_one({"id": owner_id, "role": "Owner"})
+    return jsonify({"message": "PG owner account removed (associated PGs kept unassigned)."})
+
+
+@app.get("/api/admin/resources")
+@admin_required
+def api_admin_list_resources():
+    db = get_db()
+    pg_id = request.args.get("pg_id", type=int)
+    category = request.args.get("category", "").strip()
+    q = request.args.get("q", "").strip()
+
+    mongo_query: dict[str, Any] = {}
+    if pg_id:
+        mongo_query["pg_id"] = pg_id
+    if category:
+        mongo_query["category"] = category
+    if q:
+        pattern = re.compile(re.escape(q), re.IGNORECASE)
+        mongo_query["$or"] = [{"name": pattern}, {"address": pattern}, {"category": pattern}]
+
+    rows = list(db.pg_resources.find(mongo_query, {"_id": 0}).sort("id", DESCENDING))
+    pg_ids = {int(r["pg_id"]) for r in rows if r.get("pg_id") is not None}
+    pg_names = {}
+    if pg_ids:
+        for p in db.pgs.find({"id": {"$in": list(pg_ids)}}, {"_id": 0, "id": 1, "name": 1, "city": 1}):
+            pg_names[int(p["id"])] = f"{p['name']} ({p['city']})"
+    for r in rows:
+        r["pg_label"] = pg_names.get(int(r["pg_id"]), f"PG #{r['pg_id']}")
+    return jsonify({"resources": rows, "categories": ADMIN_RESOURCE_CATEGORIES})
+
+
+def extract_lat_lng_from_url(url: str) -> tuple[float | None, float | None]:
+    if not url:
+        return None, None
+    match = re.search(r"(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)", url)
+    if not match:
+        return None, None
+    lat = parse_lat_lng(match.group(1), minimum=-90, maximum=90)
+    lng = parse_lat_lng(match.group(2), minimum=-180, maximum=180)
+    if lat is not None and lng is not None:
+        return lat, lng
+    return None, None
+
+
+@app.post("/api/admin/resources")
+@admin_required
+def api_admin_create_resource():
+    data = request.get_json() or {}
+    pg_id = parse_int(str(data.get("pg_id") or ""), min_value=1)
+    name = str(data.get("name") or "").strip()
+    category = str(data.get("category") or "").strip()
+    address = str(data.get("address") or "").strip()
+    distance = str(data.get("distance") or "").strip()
+    contact = str(data.get("contact") or "").strip()
+    maps_url = str(data.get("maps_url") or "").strip()
+    description = str(data.get("description") or "").strip()
+    lat = parse_lat_lng(str(data.get("lat") if data.get("lat") is not None else ""), minimum=-90, maximum=90)
+    lng = parse_lat_lng(str(data.get("lng") if data.get("lng") is not None else ""), minimum=-180, maximum=180)
+    if (lat is None or lng is None) and maps_url:
+        lat, lng = extract_lat_lng_from_url(maps_url)
+    if lat is not None and lng is not None and not maps_url:
+        maps_url = f"https://www.google.com/maps?q={lat},{lng}"
+
+    if not pg_id or not all([name, category, address, distance]):
+        return jsonify({"error": "PG, name, category, address, and distance are required."}), 400
+    if contact and not is_digits_10(contact):
+        return jsonify({"error": "Contact number must be exactly 10 digits."}), 400
+    if category not in ADMIN_RESOURCE_CATEGORIES:
+        return jsonify({"error": "Invalid resource category."}), 400
+
+    db = get_db()
+    if not db.pgs.find_one({"id": pg_id}, {"_id": 1}):
+        return jsonify({"error": "Selected PG does not exist."}), 404
+
+    now = utc_now_str()
+    doc = {
+        "id": get_next_sequence(db, "pg_resources"),
+        "pg_id": pg_id,
+        "name": name,
+        "category": category,
+        "address": address,
+        "distance": distance,
+        "contact": contact,
+        "maps_url": maps_url,
+        "lat": lat,
+        "lng": lng,
+        "description": description,
+        "created_at": now,
+        "updated_at": now,
+    }
+    db.pg_resources.insert_one(doc)
+    return jsonify({"message": "Nearby resource added.", "resource": clean_doc(doc)}), 201
+
+
+@app.put("/api/admin/resources/<int:resource_id>")
+@admin_required
+def api_admin_update_resource(resource_id: int):
+    db = get_db()
+    existing = db.pg_resources.find_one({"id": resource_id}, {"_id": 0})
+    if not existing:
+        return jsonify({"error": "Resource not found."}), 404
+
+    data = request.get_json() or {}
+    updates: dict[str, Any] = {"updated_at": utc_now_str()}
+    if "pg_id" in data:
+        pg_id = parse_int(str(data["pg_id"]), min_value=1)
+        if not pg_id or not db.pgs.find_one({"id": pg_id}, {"_id": 1}):
+            return jsonify({"error": "Selected PG does not exist."}), 404
+        updates["pg_id"] = pg_id
+    if "category" in data:
+        if data["category"] not in ADMIN_RESOURCE_CATEGORIES:
+            return jsonify({"error": "Invalid resource category."}), 400
+        updates["category"] = data["category"]
+    for field in ("name", "address", "distance", "contact", "maps_url", "description"):
+        if field in data:
+            val = str(data.get(field) or "").strip()
+            if field == "contact" and val and not is_digits_10(val):
+                return jsonify({"error": "Contact number must be exactly 10 digits."}), 400
+            updates[field] = val
+    if "lat" in data:
+        updates["lat"] = parse_lat_lng(str(data["lat"] if data["lat"] is not None else ""), minimum=-90, maximum=90)
+    if "lng" in data:
+        updates["lng"] = parse_lat_lng(str(data["lng"] if data["lng"] is not None else ""), minimum=-180, maximum=180)
+    eff_lat = updates.get("lat", existing.get("lat"))
+    eff_lng = updates.get("lng", existing.get("lng"))
+    eff_url = updates.get("maps_url", existing.get("maps_url", ""))
+    if (eff_lat is None or eff_lng is None) and eff_url:
+        ext_lat, ext_lng = extract_lat_lng_from_url(eff_url)
+        if ext_lat is not None and ext_lng is not None:
+            updates["lat"] = ext_lat
+            updates["lng"] = ext_lng
+    elif eff_lat is not None and eff_lng is not None and not eff_url:
+        updates["maps_url"] = f"https://www.google.com/maps?q={eff_lat},{eff_lng}"
+
+    db.pg_resources.update_one({"id": resource_id}, {"$set": updates})
+    return jsonify({"message": "Nearby resource updated."})
+
+
+@app.delete("/api/admin/resources/<int:resource_id>")
+@admin_required
+def api_admin_delete_resource(resource_id: int):
+    db = get_db()
+    result = db.pg_resources.delete_one({"id": resource_id})
+    if result.deleted_count == 0:
+        return jsonify({"error": "Resource not found."}), 404
+    return jsonify({"message": "Nearby resource deleted."})
+
+
+@app.get("/api/admin/users")
+@admin_required
+def api_admin_list_users_for_messaging():
+    db = get_db()
+    q = request.args.get("q", "").strip()
+    mongo_query: dict[str, Any] = {"role": {"$in": ["Student", "Owner"]}}
+    if q:
+        pattern = re.compile(re.escape(q), re.IGNORECASE)
+        mongo_query["$or"] = [{"name": pattern}, {"email": pattern}]
+    users = list(db.users.find(mongo_query, {"_id": 0, "password_hash": 0}).sort("id", DESCENDING))
+    for u in users:
+        unread = db.direct_messages.count_documents(
+            {"sender_id": u["id"], "receiver_id": int(g.user["id"]), "is_read": False}
+        )
+        u["unread_from_user"] = int(unread)
+    return jsonify({"users": users})
+
+
+@app.get("/api/admin/messages/<int:user_id>")
+@admin_required
+def api_admin_get_conversation(user_id: int):
+    db = get_db()
+    admin_id = int(g.user["id"])
+    messages = list(
+        db.direct_messages.find(
+            {
+                "$or": [
+                    {"sender_id": admin_id, "receiver_id": user_id},
+                    {"sender_id": user_id, "receiver_id": admin_id},
+                ]
+            },
+            {"_id": 0},
+        ).sort("id", ASCENDING)
+    )
+    return jsonify({"messages": messages})
+
+
+@app.patch("/api/admin/messages/<int:user_id>/read")
+@admin_required
+def api_admin_mark_conversation_read(user_id: int):
+    db = get_db()
+    admin_id = int(g.user["id"])
+    db.direct_messages.update_many(
+        {"sender_id": user_id, "receiver_id": admin_id, "is_read": False},
+        {"$set": {"is_read": True, "read_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}},
+    )
+    return jsonify({"ok": True})
+
+
+@app.post("/api/admin/messages")
+@admin_required
+def api_admin_send_message():
+    data = request.get_json() or {}
+    receiver_id = parse_int(str(data.get("receiver_id") or ""), min_value=1)
+    subject = str(data.get("subject") or "").strip()
+    body = str(data.get("body") or "").strip()
+    is_announcement = bool(data.get("is_announcement"))
+
+    if not receiver_id or not body:
+        return jsonify({"error": "Recipient and message body are required."}), 400
+
+    db = get_db()
+    receiver = db.users.find_one({"id": receiver_id, "role": {"$in": ["Student", "Owner"]}}, {"_id": 0})
+    if not receiver:
+        return jsonify({"error": "Recipient user not found."}), 404
+
+    doc = {
+        "id": get_next_sequence(db, "direct_messages"),
+        "sender_id": int(g.user["id"]),
+        "receiver_id": receiver_id,
+        "sender_role": "Admin",
+        "receiver_role": receiver["role"],
+        "subject": subject or ("Announcement" if is_announcement else "Message from Admin"),
+        "body": body,
+        "is_read": False,
+        "is_announcement": is_announcement,
+        "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "read_at": "",
+    }
+    db.direct_messages.insert_one(doc)
+    return jsonify({"message": f"Message sent to {receiver['name']}.", "data": clean_doc(doc)}), 201
+
+
+@app.get("/api/admin/complaints")
+@admin_required
+def api_admin_list_complaints():
+    db = get_db()
+    status = request.args.get("status", "").strip()
+    ctype = request.args.get("type", "").strip()
+    mongo_query: dict[str, Any] = {}
+    if status in {"Pending", "In Progress", "Resolved"}:
+        mongo_query["status"] = status
+    if ctype in {"Complaint", "Feedback"}:
+        mongo_query["type"] = ctype
+    rows = list(db.complaints.find(mongo_query, {"_id": 0}).sort("id", DESCENDING))
+    return jsonify({"complaints": rows})
+
+
+@app.patch("/api/admin/complaints/<int:complaint_id>/status")
+@admin_required
+def api_admin_update_complaint(complaint_id: int):
+    data = request.get_json() or {}
+    status = str(data.get("status") or "").strip()
+    response_note = str(data.get("response") or "").strip()
+    if status not in {"Pending", "In Progress", "Resolved"}:
+        return jsonify({"error": "Invalid complaint status."}), 400
+
+    db = get_db()
+    complaint = db.complaints.find_one({"id": complaint_id}, {"_id": 0})
+    if not complaint:
+        return jsonify({"error": "Complaint not found."}), 404
+
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    db.complaints.update_one(
+        {"id": complaint_id},
+        {"$set": {"status": status, "owner_note": response_note, "updated_at": now}},
+    )
+
+    if complaint.get("user_id") is not None:
+        user_doc = db.users.find_one({"id": int(complaint["user_id"])}, {"_id": 0, "role": 1})
+        if user_doc:
+            msg_body = f"Update on your {complaint.get('type', 'Complaint')} (#{complaint_id}): status is now {status}."
+            if response_note:
+                msg_body = f"{msg_body} Response: {response_note}"
+            db.direct_messages.insert_one({
+                "id": get_next_sequence(db, "direct_messages"),
+                "sender_id": int(g.user["id"]),
+                "receiver_id": int(complaint["user_id"]),
+                "sender_role": "Admin",
+                "receiver_role": user_doc["role"],
+                "subject": f"{complaint.get('type', 'Complaint')} Update ({status})",
+                "body": msg_body,
+                "is_read": False,
+                "is_announcement": False,
+                "created_at": now,
+                "read_at": "",
+            })
+
+    return jsonify({"message": "Complaint updated and user notified."})
+
+
 @app.errorhandler(404)
 def not_found(_error):
     return render_template("404.html"), 404
@@ -2686,6 +3638,7 @@ def bootstrap() -> None:
     with app.app_context():
         init_db()
         seed_default_pgs()
+        ensure_admin_user()
 
 
 bootstrap()

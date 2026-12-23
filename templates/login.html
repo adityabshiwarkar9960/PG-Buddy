@@ -2,145 +2,238 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/login.css') }}">
+<style>
+    .password-field {
+        position: relative;
+        width: 100%;
+    }
+    .password-field input {
+        padding-right: 68px;
+        width: 100%;
+    }
+    .toggle-password-btn {
+        position: absolute;
+        right: 10px;
+        top: 50%;
+        transform: translateY(-50%);
+        background: none !important;
+        color: #2980b9 !important;
+        border: none !important;
+        width: auto !important;
+        padding: 4px 8px !important;
+        margin: 0 !important;
+        font-size: 12px !important;
+        font-weight: 600 !important;
+        cursor: pointer;
+        box-shadow: none !important;
+    }
+    .auth-links-row {
+        display: flex;
+        justify-content: flex-end;
+        margin: -2px 0 12px;
+    }
+    .auth-links-row a {
+        color: #2980b9;
+        font-size: 13px;
+        text-decoration: none;
+        font-weight: 500;
+    }
+    .auth-links-row a:hover {
+        text-decoration: underline;
+    }
+    .auth-switch {
+        margin-top: 16px;
+        font-size: 14px;
+        color: #5a6c7d;
+    }
+    .auth-switch a {
+        color: #2980b9;
+        font-weight: 600;
+        text-decoration: none;
+    }
+    .auth-switch a:hover {
+        text-decoration: underline;
+    }
+    .role-label {
+        display: block;
+        text-align: left;
+        font-size: 13px;
+        font-weight: 600;
+        color: #2c3e50;
+        margin: 4px 0 4px;
+    }
+    .inline-error {
+        color: #c0392b;
+        font-size: 13px;
+        text-align: left;
+        margin: -4px 0 10px;
+        display: none;
+    }
+    .btn-loading {
+        opacity: 0.75;
+        cursor: wait !important;
+    }
+</style>
 {% endblock %}
 
 {% block content %}
 <section class="login-container">
-    <div class="login-card" id="actionBox">
-        <h2>Welcome to PG Buddy</h2>
-        <p>Choose an option to get started:</p>
-        <button type="button" onclick="selectAction('login')">Login</button>
-        <button type="button" onclick="selectAction('register')">Create Account</button>
-    </div>
-
-    <div class="login-card hidden" id="loginRoleBox">
-        <h2>Select Role to Login</h2>
-        <button type="button" onclick="selectLoginRole('student')">Student</button>
-        <button type="button" onclick="selectLoginRole('owner')">PG Owner</button>
-        <p><a href="#" onclick="goBackToAction(event)">Back</a></p>
-    </div>
-
-    <div class="login-card hidden" id="registerRoleBox">
-        <h2>Select Role to Register</h2>
-        <button type="button" onclick="selectRegisterRole('student')">Student</button>
-        <button type="button" onclick="selectRegisterRole('owner')">PG Owner</button>
-        <p><a href="#" onclick="goBackToAction(event)">Back</a></p>
-    </div>
-
-    <div class="login-card hidden" id="studentLoginBox">
-        <h2>Student Login</h2>
-        <form method="post" action="{{ url_for('auth_login') }}">
-            <input type="hidden" name="role" value="Student">
-            <input name="email" type="email" placeholder="Login Email" required>
-            <input name="password" type="password" placeholder="Password" required>
-            <button type="submit">Login</button>
+    <!-- LOGIN CARD (NO ROLE SELECTION) -->
+    <div class="login-card {% if request.args.get('mode') == 'signup' %}hidden{% endif %}" id="loginBox">
+        <h2>Login to PG Buddy</h2>
+        <p style="margin-bottom: 16px; color: #5a6c7d; font-size: 14px;">Enter your email and password to continue.</p>
+        <form method="post" action="{{ url_for('auth_login') }}" id="loginForm">
+            <input name="email" type="email" placeholder="Email Address" autocomplete="username" required>
+            <div class="password-field">
+                <input id="loginPassword" name="password" type="password" placeholder="Password" autocomplete="current-password" required>
+                <button type="button" class="toggle-password-btn" data-target="loginPassword">Show</button>
+            </div>
+            <div class="auth-links-row">
+                <a href="{{ url_for('forgot_password') }}">Forgot Password?</a>
+            </div>
+            <button type="submit" id="loginSubmitBtn">Login</button>
         </form>
-        <p style="margin-top: 10px; margin-bottom: 5px;"><a href="{{ url_for('forgot_password') }}"
-                style="color: #6c757d; font-size: 0.9em; text-decoration: none;">Forgot Password?</a></p>
-        <p><a href="#" onclick="goBackToLoginRole(event)">Back</a></p>
+        <p class="auth-switch">
+            Don't have an account?
+            <a href="#" id="showSignupLink">Sign Up</a>
+        </p>
     </div>
 
-    <div class="login-card hidden" id="ownerLoginBox">
-        <h2>PG Owner Login</h2>
-        <form method="post" action="{{ url_for('auth_login') }}">
-            <input type="hidden" name="role" value="Owner">
-            <input name="email" type="email" placeholder="Login Email" required>
-            <input name="password" type="password" placeholder="Password" required>
-            <button type="submit">Login</button>
-        </form>
-        <p style="margin-top: 10px; margin-bottom: 5px;"><a href="{{ url_for('forgot_password') }}"
-                style="color: #6c757d; font-size: 0.9em; text-decoration: none;">Forgot Password?</a></p>
-        <p><a href="#" onclick="goBackToLoginRole(event)">Back</a></p>
-    </div>
+    <!-- SIGNUP CARD (ROLE SELECTED ONLY DURING SIGNUP) -->
+    <div class="login-card {% if request.args.get('mode') != 'signup' %}hidden{% endif %}" id="signupBox">
+        <h2>Create Account</h2>
+        <p style="margin-bottom: 14px; color: #5a6c7d; font-size: 14px;">Select your role once during signup. Next time, just log in with your email and password.</p>
+        <form method="post" action="{{ url_for('auth_register') }}" id="signupForm">
+            <label class="role-label" for="signupRole">Select Role</label>
+            <select id="signupRole" name="role" required>
+                <option value="Student" selected>Student</option>
+                <option value="Owner">PG Owner</option>
+            </select>
 
-    <div class="login-card hidden" id="studentRegisterBox">
-        <h2>Student Registration</h2>
-        <form method="post" action="{{ url_for('auth_register') }}">
-            <input type="hidden" name="role" value="Student">
             <input name="name" placeholder="Full Name" required>
-            <input name="email" type="email" placeholder="Email" required>
-            <input name="password" type="password" placeholder="Password" required>
-            <select name="gender" required>
-                <option value="" disabled selected>Select Gender</option>
-                <option value="Male">Male</option>
-                <option value="Female">Female</option>
-                <option value="Other">Other</option>
-            </select>
-            <input name="extra" placeholder="College Name" required>
-            <input name="contact" placeholder="Contact Number" maxlength="10" pattern="[0-9]{10}" required>
-            <button type="submit">Create Account</button>
-        </form>
-        <p><a href="#" onclick="goBackToRegisterRole(event)">Back</a></p>
-    </div>
+            <input name="email" type="email" placeholder="Email Address" required>
+            <input name="contact" type="tel" placeholder="Mobile Number (10 digits)" maxlength="10" pattern="[0-9]{10}" required>
 
-    <div class="login-card hidden" id="ownerRegisterBox">
-        <h2>PG Owner Registration</h2>
-        <form method="post" action="{{ url_for('auth_register') }}">
-            <input type="hidden" name="role" value="Owner">
-            <input type="hidden" name="extra" value="PG Owner">
-            <input name="name" placeholder="Owner Name" required>
-            <input name="email" type="email" placeholder="Email" required>
-            <input name="password" type="password" placeholder="Password" required>
             <select name="gender" required>
                 <option value="" disabled selected>Select Gender</option>
                 <option value="Male">Male</option>
                 <option value="Female">Female</option>
                 <option value="Other">Other</option>
             </select>
-            <input name="contact" placeholder="Contact Number" maxlength="10" pattern="[0-9]{10}" required>
-            <button type="submit">Create Account</button>
+
+            <!-- Student-specific fields -->
+            <div id="studentFields">
+                <input id="studentCollege" name="extra" placeholder="College Name" required>
+            </div>
+
+            <!-- Owner-specific fields -->
+            <div id="ownerFields" class="hidden">
+                <input id="ownerNote" placeholder="PG / Business Name (optional)">
+            </div>
+
+            <div class="password-field">
+                <input id="signupPassword" name="password" type="password" placeholder="Password (min 6 characters)" minlength="6" required>
+                <button type="button" class="toggle-password-btn" data-target="signupPassword">Show</button>
+            </div>
+            <div class="password-field">
+                <input id="signupConfirmPassword" name="confirm_password" type="password" placeholder="Confirm Password" minlength="6" required>
+                <button type="button" class="toggle-password-btn" data-target="signupConfirmPassword">Show</button>
+            </div>
+            <p class="inline-error" id="signupPasswordError">Passwords do not match.</p>
+
+            <button type="submit" id="signupSubmitBtn">Create Account</button>
         </form>
-        <p><a href="#" onclick="goBackToRegisterRole(event)">Back</a></p>
+        <p class="auth-switch">
+            Already have an account?
+            <a href="#" id="showLoginLink">Login</a>
+        </p>
     </div>
 </section>
 {% endblock %}
 
 {% block extra_js %}
 <script>
-    function showOnly(id) {
-        const ids = [
-            "actionBox", "loginRoleBox", "registerRoleBox",
-            "studentLoginBox", "ownerLoginBox", "studentRegisterBox", "ownerRegisterBox"
-        ];
-        ids.forEach((item) => {
-            const el = document.getElementById(item);
-            if (!el) return;
-            if (item === id) {
-                el.classList.remove("hidden");
-            } else {
-                el.classList.add("hidden");
+    const loginBox = document.getElementById("loginBox");
+    const signupBox = document.getElementById("signupBox");
+    const showSignupLink = document.getElementById("showSignupLink");
+    const showLoginLink = document.getElementById("showLoginLink");
+    const signupRole = document.getElementById("signupRole");
+    const studentFields = document.getElementById("studentFields");
+    const ownerFields = document.getElementById("ownerFields");
+    const studentCollege = document.getElementById("studentCollege");
+    const ownerNote = document.getElementById("ownerNote");
+
+    function updateRoleFields() {
+        const isOwner = signupRole.value === "Owner";
+        studentFields.classList.toggle("hidden", isOwner);
+        ownerFields.classList.toggle("hidden", !isOwner);
+        studentCollege.required = !isOwner;
+        studentCollege.name = isOwner ? "" : "extra";
+        ownerNote.name = isOwner ? "extra" : "";
+    }
+
+    if (showSignupLink) {
+        showSignupLink.addEventListener("click", (e) => {
+            e.preventDefault();
+            loginBox.classList.add("hidden");
+            signupBox.classList.remove("hidden");
+        });
+    }
+
+    if (showLoginLink) {
+        showLoginLink.addEventListener("click", (e) => {
+            e.preventDefault();
+            signupBox.classList.add("hidden");
+            loginBox.classList.remove("hidden");
+        });
+    }
+
+    if (signupRole) {
+        signupRole.addEventListener("change", updateRoleFields);
+        updateRoleFields();
+    }
+
+    document.querySelectorAll(".toggle-password-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const input = document.getElementById(btn.dataset.target);
+            if (!input) return;
+            const show = input.type === "password";
+            input.type = show ? "text" : "password";
+            btn.textContent = show ? "Hide" : "Show";
+        });
+    });
+
+    const loginForm = document.getElementById("loginForm");
+    if (loginForm) {
+        loginForm.addEventListener("submit", () => {
+            const btn = document.getElementById("loginSubmitBtn");
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = "Logging in...";
+                btn.classList.add("btn-loading");
             }
         });
     }
 
-    function selectAction(action) {
-        if (action === "login") showOnly("loginRoleBox");
-        if (action === "register") showOnly("registerRoleBox");
-    }
-
-    function selectLoginRole(role) {
-        if (role === "student") showOnly("studentLoginBox");
-        if (role === "owner") showOnly("ownerLoginBox");
-    }
-
-    function selectRegisterRole(role) {
-        if (role === "student") showOnly("studentRegisterBox");
-        if (role === "owner") showOnly("ownerRegisterBox");
-    }
-
-    function goBackToAction(event) {
-        event.preventDefault();
-        showOnly("actionBox");
-    }
-
-    function goBackToLoginRole(event) {
-        event.preventDefault();
-        showOnly("loginRoleBox");
-    }
-
-    function goBackToRegisterRole(event) {
-        event.preventDefault();
-        showOnly("registerRoleBox");
+    const signupForm = document.getElementById("signupForm");
+    if (signupForm) {
+        signupForm.addEventListener("submit", (e) => {
+            const pw = document.getElementById("signupPassword").value;
+            const cpw = document.getElementById("signupConfirmPassword").value;
+            const err = document.getElementById("signupPasswordError");
+            if (pw !== cpw) {
+                e.preventDefault();
+                err.style.display = "block";
+                return;
+            }
+            err.style.display = "none";
+            const btn = document.getElementById("signupSubmitBtn");
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = "Creating account...";
+                btn.classList.add("btn-loading");
+            }
+        });
     }
 </script>
 {% endblock %}

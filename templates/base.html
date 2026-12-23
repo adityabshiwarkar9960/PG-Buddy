@@ -52,7 +52,11 @@
         <a href="{{ url_for('resources') }}">Resources</a>
         <a href="{{ url_for('student_friendly') }}">Student Help</a>
         {% if g.user %}
-            <a href="{{ url_for('profile') }}">Profile</a>
+            {% if g.user.role == 'Admin' %}
+                <a href="{{ url_for('admin_dashboard') }}">Admin Dashboard</a>
+            {% else %}
+                <a href="{{ url_for('profile') }}">Profile</a>
+            {% endif %}
             <a href="{{ url_for('logout') }}">Logout</a>
         {% else %}
             <a href="{{ url_for('login') }}">Login</a>

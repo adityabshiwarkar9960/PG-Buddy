@@ -7,38 +7,23 @@
     </div>
 
     <h1>Student Friendly Services</h1>
-    <p>Everything a student needs for a safe, affordable, and comfortable PG life.</p>
+    <p>Help services and nearby resources are managed dynamically by the PG Buddy Admin.</p>
 </section>
 
 <section class="features">
-    <a class="card card-link" href="{{ url_for('student_help_details', service='Complaints') }}">
+    <a class="card card-link" href="{{ url_for('complaints') }}">
         <h3>Complaints & Feedback</h3>
-        <p>Raise issues and share feedback for better student experience.</p>
+        <p>Raise issues or send feedback directly to the Admin and PG owner.</p>
     </a>
 
     <a class="card card-link" href="{{ url_for('emergency') }}">
         <h3>Emergency Services</h3>
-        <p>Emergency support and quick access to critical contacts.</p>
+        <p>View hospitals and emergency resources added by Admin for your PG.</p>
     </a>
 
-    <a class="card card-link" href="{{ url_for('student_help_details', service='Nearby') }}">
-        <h3>Nearby Essentials</h3>
-        <p>Mess, laundry, medical stores, libraries and transport nearby.</p>
-    </a>
-
-    <a class="card card-link" href="{{ url_for('student_help_details', service='Affordable') }}">
-        <h3>Affordable PGs</h3>
-        <p>Budget-friendly PGs with verified pricing and no hidden charges.</p>
-    </a>
-
-    <a class="card card-link" href="{{ url_for('student_help_details', service='Safe') }}">
-        <h3>Safe & Secure</h3>
-        <p>Verified owners, safe locations, CCTV and secure environments.</p>
-    </a>
-
-    <a class="card card-link" href="{{ url_for('student_help_details', service='Communication') }}">
-        <h3>Easy Communication</h3>
-        <p>Direct contact with PG owners without middlemen.</p>
+    <a class="card card-link" href="{{ url_for('resources') }}">
+        <h3>Nearby Resources</h3>
+        <p>Browse medical stores, mess, transport, and essentials added by Admin for your PG.</p>
     </a>
 </section>
 {% endblock %}
