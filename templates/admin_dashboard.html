@@ -555,7 +555,7 @@ async function loadPGs() {
                 <td>#${pg.id}</td>
                 <td>
                     <div style="display:flex; align-items:center; gap:8px;">
-                        ${pg.image_urls && pg.image_urls[0] ? `<img class="pg-thumb" src="/static/${esc(pg.image_urls[0])}">` : ""}
+                        ${pg.image_urls && pg.image_urls[0] ? `<img class="pg-thumb" src="${pg.image_urls[0].startsWith('media/') ? '/' + esc(pg.image_urls[0]) : '/static/' + esc(pg.image_urls[0])}">` : ""}
                         <div><strong>${esc(pg.name)}</strong><br><small style="color:#64748b;">${esc(pg.gender)} PG</small></div>
                     </div>
                 </td>

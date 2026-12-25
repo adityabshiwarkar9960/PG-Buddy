@@ -431,10 +431,10 @@
                     {% if req.college_id_image %}
                     <div class="id-proof-row">
                         <strong>ID Proof:</strong>
-                        <a href="{{ url_for('static', filename=req.college_id_image) }}" target="_blank" rel="noopener">Open Full Image</a>
+                        <a href="{{ req.college_id_image|media_url }}" target="_blank" rel="noopener">Open Full Image</a>
                         <img
                             class="id-proof-image"
-                            src="{{ url_for('static', filename=req.college_id_image) }}"
+                            src="{{ req.college_id_image|media_url }}"
                             alt="College ID for {{ req.student_name }}"
                         >
                     </div>
@@ -451,7 +451,7 @@
                             data-student-name="{{ req.student_name|e }}"
                         >✕ Reject</button>
                         {% if req.college_id_image %}
-                        <a href="{{ url_for('static', filename=req.college_id_image) }}" target="_blank" rel="noopener" class="btn-view">View ID Image</a>
+                        <a href="{{ req.college_id_image|media_url }}" target="_blank" rel="noopener" class="btn-view">View ID Image</a>
                         {% endif %}
                     </div>
 

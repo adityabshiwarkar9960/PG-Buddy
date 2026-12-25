@@ -424,7 +424,7 @@
             <p><strong>Student Email:</strong> {{ enrollment.email }}</p>
             <p><strong>College ID:</strong> {{ enrollment.college_id or 'N/A' }}</p>
             {% if enrollment.college_id_image %}
-            <p><strong>ID Proof:</strong> <a href="{{ url_for('static', filename=enrollment.college_id_image) }}" target="_blank" rel="noopener">View Uploaded ID</a></p>
+            <p><strong>ID Proof:</strong> <a href="{{ enrollment.college_id_image|media_url }}" target="_blank" rel="noopener">View Uploaded ID</a></p>
             {% endif %}
             <p><strong>Parents Name:</strong> {{ enrollment.parents_name }}</p>
             <p><strong>Parents Contact:</strong> {{ enrollment.parents_contact }}</p>

@@ -1,5 +1,7 @@
 from __future__ import annotations
+import base64
 import json
+import mimetypes
 import os
 import re
 import smtplib
@@ -11,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
-from flask import Flask, abort, flash, g, jsonify, redirect, render_template, request, session, url_for
+from flask import Flask, Response, abort, flash, g, jsonify, redirect, render_template, request, session, url_for
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from pymongo import ASCENDING, DESCENDING, MongoClient, ReturnDocument
 from pymongo.database import Database
@@ -220,6 +222,52 @@ def inr_filter(value: Any) -> str:
     return f"₹{amount:,}"
 
 
+@app.template_filter("media_url")
+def media_url_filter(value: Any) -> str:
+    path = str(value or "").strip().replace("\\", "/")
+    if not path:
+        return ""
+    if path.startswith("http://") or path.startswith("https://") or path.startswith("data:"):
+        return path
+    if path.startswith("/media/"):
+        return path
+    if path.startswith("media/"):
+        return f"/{path}"
+    if path.startswith("/static/"):
+        return path
+    if path.startswith("/"):
+        path = path[1:]
+    return url_for("static", filename=path)
+
+
+def store_upload_in_mongodb(raw_bytes: bytes, filename: str, content_type: str | None = None) -> str:
+    db = get_db()
+    file_id = uuid.uuid4().hex
+    guessed_type = content_type or mimetypes.guess_type(filename)[0] or "application/octet-stream"
+    db.uploaded_files.insert_one(
+        {
+            "id": file_id,
+            "filename": filename,
+            "content_type": guessed_type,
+            "data_b64": base64.b64encode(raw_bytes).decode("ascii"),
+            "size": len(raw_bytes),
+            "created_at": utc_now_str(),
+        }
+    )
+    return f"media/{file_id}"
+
+
+@app.get("/media/<file_id>")
+def serve_media(file_id: str):
+    doc = get_db().uploaded_files.find_one({"id": file_id}, {"_id": 0, "data_b64": 1, "content_type": 1})
+    if not doc or not doc.get("data_b64"):
+        abort(404)
+    raw = base64.b64decode(doc["data_b64"])
+    response = Response(raw, mimetype=doc.get("content_type") or "application/octet-stream")
+    response.headers["Cache-Control"] = "public, max-age=86400"
+    return response
+
+
 def utc_now_str() -> str:
     return datetime.utcnow().isoformat(timespec="seconds")
 
@@ -360,6 +408,7 @@ def init_db() -> None:
     db.direct_messages.create_index([("receiver_id", ASCENDING), ("is_read", ASCENDING)])
     db.password_reset_tokens.create_index([("jti", ASCENDING)], unique=True)
     db.password_reset_tokens.create_index([("email", ASCENDING)])
+    db.uploaded_files.create_index([("id", ASCENDING)], unique=True)
 
 
 def ensure_admin_user() -> None:
@@ -575,7 +624,6 @@ def allowed_file(filename: str) -> bool:
 
 def save_uploaded_images(files: list[Any]) -> list[str]:
     saved: list[str] = []
-    UPLOAD_FOLDER.mkdir(parents=True, exist_ok=True)
 
     for upload in files:
         if not upload or not getattr(upload, "filename", ""):
@@ -587,17 +635,11 @@ def save_uploaded_images(files: list[Any]) -> list[str]:
         if not filename or not allowed_file(filename):
             raise ValueError("Only png, jpg, jpeg, gif, and webp files are supported.")
 
-        stream = upload.stream
-        stream.seek(0, os.SEEK_END)
-        size = stream.tell()
-        stream.seek(0)
-        if size > MAX_IMAGE_SIZE_BYTES:
+        raw_bytes = upload.read()
+        if len(raw_bytes) > MAX_IMAGE_SIZE_BYTES:
             raise ValueError("Each image must be 600 KB or smaller.")
 
-        unique_name = f"{uuid.uuid4().hex}_{filename}"
-        save_path = UPLOAD_FOLDER / unique_name
-        upload.save(save_path)
-        saved.append(f"uploads/{unique_name}")
+        saved.append(store_upload_in_mongodb(raw_bytes, filename, getattr(upload, "mimetype", None)))
 
     return saved
 
@@ -610,18 +652,11 @@ def save_uploaded_image(upload: Any, *, max_size_bytes: int) -> str:
     if not filename or not allowed_file(filename):
         raise ValueError("College ID image must be png, jpg, jpeg, gif, or webp.")
 
-    stream = upload.stream
-    stream.seek(0, os.SEEK_END)
-    size = stream.tell()
-    stream.seek(0)
-    if size > max_size_bytes:
+    raw_bytes = upload.read()
+    if len(raw_bytes) > max_size_bytes:
         raise ValueError("College ID image must be 2 MB or smaller.")
 
-    UPLOAD_FOLDER.mkdir(parents=True, exist_ok=True)
-    unique_name = f"{uuid.uuid4().hex}_{filename}"
-    save_path = UPLOAD_FOLDER / unique_name
-    upload.save(save_path)
-    return f"uploads/{unique_name}"
+    return store_upload_in_mongodb(raw_bytes, filename, getattr(upload, "mimetype", None))
 
 
 def remove_uploaded_file(relative_path: str) -> None:
@@ -630,6 +665,11 @@ def remove_uploaded_file(relative_path: str) -> None:
         return
     if value.startswith("/"):
         value = value[1:]
+    if value.startswith("media/"):
+        file_id = value.split("/", 1)[1].strip()
+        if file_id:
+            get_db().uploaded_files.delete_one({"id": file_id})
+        return
     if not value.startswith("uploads/"):
         return
 

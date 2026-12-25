@@ -134,7 +134,7 @@
         {% if pg.image_urls %}
         <div class="pg-image-collage">
             {% for image in pg.image_urls[:4] %}
-            <img src="{{ url_for('static', filename=image) }}" alt="PG Image">
+            <img src="{{ image|media_url }}" alt="PG Image">
             {% endfor %}
         </div>
         {% endif %}

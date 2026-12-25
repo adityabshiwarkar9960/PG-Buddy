@@ -553,7 +553,7 @@
                     <div class="preview-grid" id="previewGrid">
                         {% if edit_pg and edit_pg.image_urls %}
                             {% for image in edit_pg.image_urls %}
-                            <img src="{{ url_for('static', filename=image) }}" alt="PG Image">
+                            <img src="{{ image|media_url }}" alt="PG Image">
                             {% endfor %}
                         {% endif %}
                     </div>
@@ -583,7 +583,7 @@
             {% if pg.image_urls %}
             <div class="pg-image-collage">
                 {% for image in pg.image_urls %}
-                <img src="{{ url_for('static', filename=image) }}" alt="PG Image">
+                <img src="{{ image|media_url }}" alt="PG Image">
                 {% endfor %}
             </div>
             {% endif %}
@@ -622,8 +622,8 @@
                 <p><strong>Enrolled At:</strong> {{ student.enrolled_at }}</p>
 
                 {% if student.college_id_image %}
-                <p><strong>ID Proof:</strong> <a href="{{ url_for('static', filename=student.college_id_image) }}" target="_blank" rel="noopener">View Uploaded ID</a></p>
-                <img class="student-id-preview" src="{{ url_for('static', filename=student.college_id_image) }}" alt="College ID for {{ student.student_name }}">
+                <p><strong>ID Proof:</strong> <a href="{{ student.college_id_image|media_url }}" target="_blank" rel="noopener">View Uploaded ID</a></p>
+                <img class="student-id-preview" src="{{ student.college_id_image|media_url }}" alt="College ID for {{ student.student_name }}">
                 {% endif %}
 
                 <div class="message-history">
