@@ -2129,13 +2129,13 @@ def owner_create_pg():
             "lat": pg_data["lat"],
             "lng": pg_data["lng"],
             "image_urls": pg_data["image_urls"],
-            "approval_status": "Pending",
+            "approval_status": "Approved",
             "admin_note": "",
             "created_at": now,
             "updated_at": now,
         }
     )
-    flash("PG added successfully and submitted for admin approval.", "success")
+    flash("PG added successfully.", "success")
     return redirect(url_for("owner_dashboard"))
 
 
