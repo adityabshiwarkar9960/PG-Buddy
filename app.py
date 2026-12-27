@@ -2108,6 +2108,31 @@ def mark_student_notifications_seen():
     return jsonify({"ok": True, "seen_at": now})
 
 
+ALLOWED_PRESET_AVATARS = {
+    "avatar:🎓", "avatar:👨‍💻", "avatar:👩‍💻", "avatar:🧑‍🎓",
+    "avatar:🏠", "avatar:🌟", "avatar:😎", "avatar:🦁",
+}
+
+
+def resolve_profile_avatar_update() -> tuple[str | None, str | None]:
+    """Return (new_avatar_value_or_None_if_unchanged, error_message)."""
+    if request.form.get("remove_avatar") == "1":
+        return "", None
+
+    upload = request.files.get("profile_pic")
+    if upload and upload.filename:
+        try:
+            return save_uploaded_image(upload, max_size_bytes=MAX_COLLEGE_ID_IMAGE_SIZE_BYTES), None
+        except ValueError as error:
+            return None, str(error)
+
+    preset = request.form.get("preset_avatar", "").strip()
+    if preset in ALLOWED_PRESET_AVATARS:
+        return preset, None
+
+    return None, None
+
+
 @app.post("/student/profile/update")
 @login_required
 @role_required("Student")
@@ -2120,18 +2145,22 @@ def update_student_profile():
         flash("Unable to update profile. Please try again.", "error")
         return redirect(url_for("profile", edit="1"))
 
+    new_avatar, avatar_err = resolve_profile_avatar_update()
+    if avatar_err:
+        flash(avatar_err, "error")
+        return redirect(url_for("profile", edit="1"))
+
+    update_fields = {
+        "name": profile_data["name"],
+        "contact": profile_data["contact"],
+        "gender": profile_data["gender"],
+        "extra": profile_data["extra"],
+    }
+    if new_avatar is not None:
+        update_fields["avatar"] = new_avatar
+
     db = get_db()
-    db.users.update_one(
-        {"id": g.user["id"], "role": "Student"},
-        {
-            "$set": {
-                "name": profile_data["name"],
-                "contact": profile_data["contact"],
-                "gender": profile_data["gender"],
-                "extra": profile_data["extra"],
-            }
-        },
-    )
+    db.users.update_one({"id": g.user["id"], "role": "Student"}, {"$set": update_fields})
     flash("Profile updated successfully.", "success")
     return redirect(url_for("profile", saved="1"))
 
@@ -3098,18 +3127,24 @@ def update_owner_profile():
     profile_data, error = validate_owner_profile_form()  # type: ignore
     if error:
         flash(error, "error")
-        return redirect(url_for("owner_dashboard"))
+        return redirect("/owner/profile")
     if profile_data is None:
         flash("Unable to update profile. Please try again.", "error")
-        return redirect(url_for("owner_dashboard"))
+        return redirect("/owner/profile")
+
+    new_avatar, avatar_err = resolve_profile_avatar_update()
+    if avatar_err:
+        flash(avatar_err, "error")
+        return redirect("/owner/profile")
+
+    update_fields = {"name": profile_data["name"], "contact": profile_data["contact"]}
+    if new_avatar is not None:
+        update_fields["avatar"] = new_avatar
 
     db = get_db()
-    db.users.update_one(
-        {"id": g.user["id"], "role": "Owner"},
-        {"$set": {"name": profile_data["name"], "contact": profile_data["contact"]}},
-    )
+    db.users.update_one({"id": g.user["id"], "role": "Owner"}, {"$set": update_fields})
     flash("Profile updated successfully.", "success")
-    return redirect(url_for("owner_dashboard"))
+    return redirect("/owner/profile")
 
 
 @app.post("/owner/pg/create")

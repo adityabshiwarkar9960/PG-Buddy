@@ -74,8 +74,15 @@
                         {% if student_notification_count > 0 %}<span class="db-notif-dot">{{ student_notification_count
                             }}</span>{% endif %}
                     </button>
-                    <button type="button" class="db-avatar" data-tab="profile" title="{{ user.name }}">{{ initials
-                        }}</button>
+                    <button type="button" class="db-avatar" data-tab="profile" title="{{ user.name }}">
+                        {% if user.avatar and user.avatar.startswith('avatar:') %}
+                            <span class="db-avatar-emoji">{{ user.avatar[7:] }}</span>
+                        {% elif user.avatar %}
+                            <img src="{{ user.avatar|media_url }}" alt="{{ user.name }}">
+                        {% else %}
+                            {{ initials }}
+                        {% endif %}
+                    </button>
                 </div>
             </header>
 
@@ -454,7 +461,36 @@
                         <div class="db-card-header">
                             <h2>My Profile</h2>
                         </div>
-                        <form method="post" action="{{ url_for('update_student_profile') }}">
+                        <form method="post" action="{{ url_for('update_student_profile') }}" enctype="multipart/form-data">
+                            <div class="db-avatar-section">
+                                <div class="db-avatar-preview" id="studentAvatarPreview">
+                                    {% if user.avatar and user.avatar.startswith('avatar:') %}
+                                        <span style="font-size:38px;">{{ user.avatar[7:] }}</span>
+                                    {% elif user.avatar %}
+                                        <img src="{{ user.avatar|media_url }}" alt="{{ user.name }}">
+                                    {% else %}
+                                        {{ initials }}
+                                    {% endif %}
+                                </div>
+                                <div class="db-avatar-controls">
+                                    <h4>Profile Picture / Avatar</h4>
+                                    <p>Upload a photo (JPG/PNG/WebP, max 2 MB) or choose an avatar below.</p>
+                                    <div class="db-avatar-actions">
+                                        <label class="db-btn db-btn-primary db-btn-sm" style="cursor:pointer;">
+                                            📷 Upload Photo
+                                            <input type="file" name="profile_pic" id="studentProfilePic" accept="image/*" style="display:none;">
+                                        </label>
+                                        <button type="button" class="db-btn db-btn-soft db-btn-sm" id="studentResetAvatar">Use Initials</button>
+                                    </div>
+                                    <input type="hidden" name="preset_avatar" id="studentPresetAvatar" value="{{ user.avatar if user.avatar and user.avatar.startswith('avatar:') else '' }}">
+                                    <input type="hidden" name="remove_avatar" id="studentRemoveAvatar" value="0">
+                                    <div class="db-avatar-presets">
+                                        {% for av in ['🎓', '👨‍💻', '👩‍💻', '🧑‍🎓', '🏠', '🌟', '😎', '🦁'] %}
+                                        <button type="button" class="db-avatar-option {% if user.avatar == 'avatar:' ~ av %}selected{% endif %}" data-avatar-prefix="student" data-avatar-val="avatar:{{ av }}" title="Choose {{ av }}">{{ av }}</button>
+                                        {% endfor %}
+                                    </div>
+                                </div>
+                            </div>
                             <div class="db-form-grid">
                                 <div class="db-field">
                                     <label>Full Name</label>
@@ -578,6 +614,40 @@
             } else {
                 switchTab(initialTab, false);
             }
+
+            // Profile Picture / Avatar Picker
+            const stuPreview = document.getElementById("studentAvatarPreview");
+            const stuFile = document.getElementById("studentProfilePic");
+            const stuPreset = document.getElementById("studentPresetAvatar");
+            const stuRemove = document.getElementById("studentRemoveAvatar");
+            const stuInitials = document.querySelector(".db-avatar")?.textContent?.trim() || "S";
+            stuFile?.addEventListener("change", () => {
+                const file = stuFile.files?.[0];
+                if (!file || !stuPreview) return;
+                stuPreset.value = "";
+                stuRemove.value = "0";
+                document.querySelectorAll('[data-avatar-prefix="student"]').forEach(b => b.classList.remove("selected"));
+                const url = URL.createObjectURL(file);
+                stuPreview.innerHTML = `<img src="${url}" alt="Preview">`;
+            });
+            document.querySelectorAll('[data-avatar-prefix="student"]').forEach(btn => {
+                btn.addEventListener("click", () => {
+                    const val = btn.dataset.avatarVal || "";
+                    stuPreset.value = val;
+                    stuRemove.value = "0";
+                    if (stuFile) stuFile.value = "";
+                    document.querySelectorAll('[data-avatar-prefix="student"]').forEach(b => b.classList.remove("selected"));
+                    btn.classList.add("selected");
+                    if (stuPreview) stuPreview.innerHTML = `<span style="font-size:38px;">${val.replace("avatar:", "")}</span>`;
+                });
+            });
+            document.getElementById("studentResetAvatar")?.addEventListener("click", () => {
+                stuPreset.value = "";
+                stuRemove.value = "1";
+                if (stuFile) stuFile.value = "";
+                document.querySelectorAll('[data-avatar-prefix="student"]').forEach(b => b.classList.remove("selected"));
+                if (stuPreview) stuPreview.textContent = stuInitials;
+            });
         })();
     </script>
 </body>

@@ -116,7 +116,15 @@
             </div>
             <div class="db-topbar-right">
                 <a href="{% if g.user.role == 'Owner' %}{{ url_for('owner_enrollment_requests') }}{% else %}/student/messages{% endif %}" class="db-icon-btn" title="Notifications" style="text-decoration:none;">🔔</a>
-                <a href="{% if g.user.role == 'Owner' %}/owner/profile{% else %}/student/profile{% endif %}" class="db-avatar" title="{{ g.user.name }}">{{ _initials }}</a>
+                <a href="{% if g.user.role == 'Owner' %}/owner/profile{% else %}/student/profile{% endif %}" class="db-avatar" title="{{ g.user.name }}">
+                    {% if g.user.avatar and g.user.avatar.startswith('avatar:') %}
+                        <span class="db-avatar-emoji">{{ g.user.avatar[7:] }}</span>
+                    {% elif g.user.avatar %}
+                        <img src="{{ g.user.avatar|media_url }}" alt="{{ g.user.name }}">
+                    {% else %}
+                        {{ _initials }}
+                    {% endif %}
+                </a>
             </div>
         </header>
 

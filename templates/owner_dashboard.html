@@ -63,7 +63,15 @@
                     <span class="db-notif-dot">{{ pending_enrollments_count + notification_badge_count }}</span>
                     {% endif %}
                 </a>
-                <button type="button" class="db-avatar" data-tab="profile" title="{{ owner.name }}">{{ initials }}</button>
+                <button type="button" class="db-avatar" data-tab="profile" title="{{ owner.name }}">
+                    {% if owner.avatar and owner.avatar.startswith('avatar:') %}
+                        <span class="db-avatar-emoji">{{ owner.avatar[7:] }}</span>
+                    {% elif owner.avatar %}
+                        <img src="{{ owner.avatar|media_url }}" alt="{{ owner.name }}">
+                    {% else %}
+                        {{ initials }}
+                    {% endif %}
+                </button>
             </div>
         </header>
 
@@ -655,7 +663,36 @@
             <section class="db-section" id="tab-profile">
                 <div class="db-card">
                     <div class="db-card-header"><h2>Owner Profile</h2></div>
-                    <form method="post" action="{{ url_for('update_owner_profile') }}">
+                    <form method="post" action="{{ url_for('update_owner_profile') }}" enctype="multipart/form-data">
+                        <div class="db-avatar-section">
+                            <div class="db-avatar-preview" id="ownerAvatarPreview">
+                                {% if owner.avatar and owner.avatar.startswith('avatar:') %}
+                                    <span style="font-size:38px;">{{ owner.avatar[7:] }}</span>
+                                {% elif owner.avatar %}
+                                    <img src="{{ owner.avatar|media_url }}" alt="{{ owner.name }}">
+                                {% else %}
+                                    {{ initials }}
+                                {% endif %}
+                            </div>
+                            <div class="db-avatar-controls">
+                                <h4>Profile Picture / Avatar</h4>
+                                <p>Upload a photo (JPG/PNG/WebP, max 2 MB) or choose an avatar below.</p>
+                                <div class="db-avatar-actions">
+                                    <label class="db-btn db-btn-primary db-btn-sm" style="cursor:pointer;">
+                                        📷 Upload Photo
+                                        <input type="file" name="profile_pic" id="ownerProfilePic" accept="image/*" style="display:none;">
+                                    </label>
+                                    <button type="button" class="db-btn db-btn-soft db-btn-sm" id="ownerResetAvatar">Use Initials</button>
+                                </div>
+                                <input type="hidden" name="preset_avatar" id="ownerPresetAvatar" value="{{ owner.avatar if owner.avatar and owner.avatar.startswith('avatar:') else '' }}">
+                                <input type="hidden" name="remove_avatar" id="ownerRemoveAvatar" value="0">
+                                <div class="db-avatar-presets">
+                                    {% for av in ['🏠', '🎓', '👨‍💻', '👩‍💻', '🧑‍🎓', '🌟', '😎', '🦁'] %}
+                                    <button type="button" class="db-avatar-option {% if owner.avatar == 'avatar:' ~ av %}selected{% endif %}" data-avatar-prefix="owner" data-avatar-val="avatar:{{ av }}" title="Choose {{ av }}">{{ av }}</button>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                        </div>
                         <div class="db-form-grid">
                             <div class="db-field"><label>Full Name</label><input class="db-input" name="ownerName" value="{{ owner.name }}" required></div>
                             <div class="db-field"><label>Email Address</label><input class="db-input" value="{{ owner.email }}" disabled></div>
@@ -795,6 +832,40 @@
 
     const initialTab = document.getElementById("ownerShell")?.dataset.initialTab || "overview";
     switchTab(initialTab, false);
+
+    // Profile Picture / Avatar Picker
+    const ownPreview = document.getElementById("ownerAvatarPreview");
+    const ownFile = document.getElementById("ownerProfilePic");
+    const ownPreset = document.getElementById("ownerPresetAvatar");
+    const ownRemove = document.getElementById("ownerRemoveAvatar");
+    const ownInitials = document.querySelector(".db-avatar")?.textContent?.trim() || "O";
+    ownFile?.addEventListener("change", () => {
+        const file = ownFile.files?.[0];
+        if (!file || !ownPreview) return;
+        ownPreset.value = "";
+        ownRemove.value = "0";
+        document.querySelectorAll('[data-avatar-prefix="owner"]').forEach(b => b.classList.remove("selected"));
+        const url = URL.createObjectURL(file);
+        ownPreview.innerHTML = `<img src="${url}" alt="Preview">`;
+    });
+    document.querySelectorAll('[data-avatar-prefix="owner"]').forEach(btn => {
+        btn.addEventListener("click", () => {
+            const val = btn.dataset.avatarVal || "";
+            ownPreset.value = val;
+            ownRemove.value = "0";
+            if (ownFile) ownFile.value = "";
+            document.querySelectorAll('[data-avatar-prefix="owner"]').forEach(b => b.classList.remove("selected"));
+            btn.classList.add("selected");
+            if (ownPreview) ownPreview.innerHTML = `<span style="font-size:38px;">${val.replace("avatar:", "")}</span>`;
+        });
+    });
+    document.getElementById("ownerResetAvatar")?.addEventListener("click", () => {
+        ownPreset.value = "";
+        ownRemove.value = "1";
+        if (ownFile) ownFile.value = "";
+        document.querySelectorAll('[data-avatar-prefix="owner"]').forEach(b => b.classList.remove("selected"));
+        if (ownPreview) ownPreview.textContent = ownInitials;
+    });
 })();
 </script>
 </body>

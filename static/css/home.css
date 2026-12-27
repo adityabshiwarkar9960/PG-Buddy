@@ -16,7 +16,7 @@ body {
 .search-section {
     text-align: center;
     padding: 80px 20px 60px;
-    background: linear-gradient(135deg, #2980b9 0%, #3498db 100%);
+    background: linear-gradient(135deg, #88ece7 0%, #4ba4d8 100%);
     color: white;
 }
 
@@ -38,14 +38,14 @@ body {
     border-radius: 8px;
     border: none;
     background: white;
-    box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
     font-size: 16px;
     transition: all 0.3s ease;
 }
 
 .search-section input:focus {
     outline: none;
-    box-shadow: 0 6px 20px rgba(0,0,0,0.15);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
     transform: translateY(-2px);
 }
 
@@ -54,19 +54,19 @@ body {
     border: none;
     border-radius: 25px;
     background: white;
-    color: #2980b9;
+    color: #d2e1ec;
     cursor: pointer;
     margin-left: 10px;
     transition: all 0.3s ease;
     font-weight: 600;
     font-size: 16px;
-    box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
 }
 
 .search-section button:hover {
     background: #f8f9fa;
     transform: translateY(-2px);
-    box-shadow: 0 6px 20px rgba(0,0,0,0.15);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
 }
 
 /* PG List */
@@ -83,14 +83,14 @@ body {
     background: white;
     padding: 30px;
     border-radius: 20px;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
     transition: all 0.3s ease;
     border: 2px solid #f0f0f0;
 }
 
 .pg-card:hover {
     transform: translateY(-10px);
-    box-shadow: 0 15px 40px rgba(0,0,0,0.12);
+    box-shadow: 0 15px 40px rgba(0, 0, 0, 0.12);
     border-color: #2980b9;
 }
 
@@ -124,7 +124,7 @@ body {
     padding: 40px 30px;
     border-radius: 20px;
     text-align: center;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
     transition: all 0.3s ease;
     border: 2px solid transparent;
 }
@@ -132,7 +132,7 @@ body {
 .option-card:hover {
     transform: translateY(-10px);
     border-color: #27ae60;
-    box-shadow: 0 15px 40px rgba(0,0,0,0.12);
+    box-shadow: 0 15px 40px rgba(0, 0, 0, 0.12);
 }
 
 .option-card h3 {
@@ -175,7 +175,7 @@ body {
     color: #2c3e50;
     padding: 30px;
     border-radius: 20px;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
     transition: all 0.3s ease;
     border: 2px solid #f0f0f0;
 }
@@ -183,7 +183,7 @@ body {
 .pg-card:hover {
     transform: translateY(-10px);
     border-color: #2980b9;
-    box-shadow: 0 15px 40px rgba(0,0,0,0.12);
+    box-shadow: 0 15px 40px rgba(0, 0, 0, 0.12);
 }
 
 .pg-card h3 {
@@ -242,7 +242,7 @@ body {
     padding: 40px;
     background: white;
     border-radius: 20px;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
     border: 2px solid #f0f0f0;
 }
 
