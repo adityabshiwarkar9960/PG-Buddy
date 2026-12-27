@@ -1,5 +1,6 @@
 from __future__ import annotations
 import base64
+import calendar
 import json
 import mimetypes
 import os
@@ -8,7 +9,7 @@ import smtplib
 import urllib.parse
 import urllib.request
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from email.message import EmailMessage
 from functools import wraps
 from pathlib import Path
@@ -1590,17 +1591,172 @@ def api_auth_logout():
     return jsonify({"message": "Logged out successfully."})
 
 
+def parse_enrollment_datetime(enrolled_at_str: str | None) -> datetime | None:
+    raw = str(enrolled_at_str or "").strip()
+    if not raw:
+        return None
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(raw[:19] if " " in raw else raw[:10], fmt)
+        except ValueError:
+            continue
+    return None
+
+
+def add_months_plus_one_day(dt: datetime, months: int = 1) -> datetime:
+    """Return dt + `months` calendar months + 1 day (e.g., Jan 1 -> Feb 2)."""
+    month_index = (dt.month - 1) + months
+    year = dt.year + month_index // 12
+    month = (month_index % 12) + 1
+    day = min(dt.day, calendar.monthrange(year, month)[1])
+    return datetime(year, month, day, dt.hour, dt.minute, dt.second) + timedelta(days=1)
+
+
+def get_next_rent_due_date(enrolled_at_str: str | None, now: datetime | None = None) -> str:
+    enrolled_dt = parse_enrollment_datetime(enrolled_at_str)
+    if enrolled_dt is None:
+        return ""
+    ref_date = (now or datetime.now()).date()
+    cycle = 1
+    while cycle <= 120:
+        due_dt = add_months_plus_one_day(enrolled_dt, cycle)
+        if due_dt.date() >= ref_date:
+            return due_dt.strftime("%Y-%m-%d")
+        cycle += 1
+    return add_months_plus_one_day(enrolled_dt, 1).strftime("%Y-%m-%d")
+
+
+def process_due_rent_reminders(db: Database, now: datetime | None = None) -> int:
+    """Send monthly rent reminders (1 month + 1 day after enrollment) to both student and owner."""
+    current = now or datetime.now()
+    today = current.date()
+    timestamp = current.strftime("%Y-%m-%d %H:%M:%S")
+    sent_count = 0
+
+    active_enrollments = list(db.enrollments.find({"active": 1}, {"_id": 0}))
+    for enr in active_enrollments:
+        enrolled_dt = parse_enrollment_datetime(enr.get("enrolled_at"))
+        if enrolled_dt is None:
+            continue
+        enrollment_id = int(enr.get("id", 0))
+        pg_id = int(enr.get("pg_id", 0))
+        student_id = enr.get("student_id")
+        if not enrollment_id or not pg_id or student_id is None:
+            continue
+        student_id = int(student_id)
+
+        pg = db.pgs.find_one({"id": pg_id}, {"_id": 0, "id": 1, "name": 1, "rent": 1, "owner_id": 1})
+        if pg is None:
+            continue
+        owner_id = int(pg["owner_id"]) if pg.get("owner_id") is not None else None
+        pg_name = str(pg.get("name") or "PG")
+        rent_amount = int(pg.get("rent") or 0)
+        student_name = str(enr.get("student_name") or "Student")
+
+        cycle = 1
+        while cycle <= 120:
+            due_dt = add_months_plus_one_day(enrolled_dt, cycle)
+            if due_dt.date() > today:
+                break
+            existing = db.rent_reminders.find_one(
+                {"enrollment_id": enrollment_id, "cycle_number": cycle}, {"_id": 0, "id": 1}
+            )
+            if existing is None:
+                due_label = due_dt.strftime("%Y-%m-%d")
+                student_msg = (
+                    f"Rent Reminder: Your monthly rent of ₹{rent_amount} for {pg_name} "
+                    f"is due (cycle #{cycle}, reminder date {due_label}). Please pay your PG owner on time."
+                )
+                owner_msg = (
+                    f"Rent Reminder: Monthly rent of ₹{rent_amount} from {student_name} for {pg_name} "
+                    f"is due (cycle #{cycle}, reminder date {due_label}). Update payment status in PG Rents."
+                )
+                db.direct_messages.insert_one(
+                    {
+                        "id": get_next_sequence(db, "direct_messages"),
+                        "sender_id": owner_id,
+                        "sender_role": "System",
+                        "receiver_id": student_id,
+                        "receiver_role": "Student",
+                        "subject": f"Rent Reminder — {pg_name}",
+                        "message": student_msg,
+                        "is_read": False,
+                        "created_at": timestamp,
+                    }
+                )
+                db.owner_messages.insert_one(
+                    {
+                        "id": get_next_sequence(db, "owner_messages"),
+                        "enrollment_id": enrollment_id,
+                        "pg_id": pg_id,
+                        "student_id": student_id,
+                        "owner_id": owner_id,
+                        "message": student_msg,
+                        "created_at": timestamp,
+                    }
+                )
+                if owner_id is not None:
+                    db.direct_messages.insert_one(
+                        {
+                            "id": get_next_sequence(db, "direct_messages"),
+                            "sender_id": student_id,
+                            "sender_role": "System",
+                            "receiver_id": owner_id,
+                            "receiver_role": "Owner",
+                            "subject": f"Rent Reminder — {student_name} ({pg_name})",
+                            "message": owner_msg,
+                            "is_read": False,
+                            "created_at": timestamp,
+                        }
+                    )
+                db.rent_reminders.insert_one(
+                    {
+                        "id": get_next_sequence(db, "rent_reminders"),
+                        "enrollment_id": enrollment_id,
+                        "pg_id": pg_id,
+                        "student_id": student_id,
+                        "owner_id": owner_id,
+                        "cycle_number": cycle,
+                        "due_date": due_label,
+                        "rent_amount": rent_amount,
+                        "sent_at": timestamp,
+                    }
+                )
+                sent_count += 1
+            cycle += 1
+    return sent_count
+
+
+@app.route("/api/rent-reminders/check", methods=["GET", "POST"])
+@login_required
+def api_check_rent_reminders():
+    db = get_db()
+    sent = process_due_rent_reminders(db)
+    return jsonify({"reminders_sent": sent})
+
+
 @app.route("/profile")
 @app.route("/profile.html")
+def legacy_profile_redirect():
+    return redirect(url_for("profile"), code=302)
+
+
+@app.route("/student/enrolled", defaults={"active_tab": "enrolled"})
+@app.route("/student/messages", defaults={"active_tab": "messages"})
+@app.route("/student/settings", defaults={"active_tab": "settings"})
+@app.route("/student/profile", defaults={"active_tab": "profile"})
+@app.route("/student/dashboard", defaults={"active_tab": "overview"})
 @login_required
-def profile():
+def profile(active_tab: str = "overview"):
     if g.user["role"] == "Admin":
         return redirect(url_for("admin_dashboard"))
     if g.user["role"] == "Owner":
         return redirect(url_for("owner_dashboard"))
 
     db = get_db()
-    enrollment = get_active_enrollment_for_student(g.user["id"])
+    process_due_rent_reminders(db)
+    student_id = int(g.user["id"])
+    enrollment = get_active_enrollment_for_student(student_id)
     enrollment_dict: dict[str, Any] | None = None
     owner_messages: list[dict[str, Any]] = []
     latest_request: dict[str, Any] | None = None
@@ -1610,6 +1766,7 @@ def profile():
     if enrollment is not None:
         enrollment_dict = dict(enrollment)
         enrollment_dict["pg_image_urls"] = parse_image_urls(enrollment_dict.get("pg_image_urls"))
+        enrollment_dict["next_rent_due_date"] = get_next_rent_due_date(enrollment_dict.get("enrolled_at"))
         owner_messages = list(
             db.owner_messages.find(
                 {"enrollment_id": enrollment["id"]},
@@ -1627,7 +1784,7 @@ def profile():
     else:
         request_row = clean_doc(
             db.enrollment_requests.find_one(
-                {"student_id": g.user["id"]},
+                {"student_id": student_id},
                 {"_id": 0},
                 sort=[("id", DESCENDING)],
             )
@@ -1649,21 +1806,286 @@ def profile():
                     }
                 )
 
+    direct_messages = get_user_direct_messages(db, student_id)
+    unread_admin_dms = sum(
+        1 for m in direct_messages if int(m.get("receiver_id", -1)) == student_id and not m.get("is_read")
+    )
+    student_complaints = list(
+        db.complaints.find({"user_id": student_id}, {"_id": 0}).sort("id", DESCENDING).limit(5)
+    )
+    student_complaints_count = int(db.complaints.count_documents({"user_id": student_id}))
+    recommended_pgs = search_pgs("", return_all_if_empty=True)[:6]
+
+    recent_activity: list[dict[str, str]] = []
+    if enrollment_dict:
+        recent_activity.append({
+            "icon": "✅",
+            "text": f"Enrolled in {enrollment_dict['pg_name']}",
+            "time": str(enrollment_dict.get("enrolled_at") or ""),
+        })
+    elif latest_request:
+        recent_activity.append({
+            "icon": "⏳",
+            "text": f"Enrollment request ({latest_request.get('status')}) for {latest_request.get('pg_name')}",
+            "time": str(latest_request.get("requested_at") or ""),
+        })
+    for msg in owner_messages[:2]:
+        recent_activity.append({
+            "icon": "💬",
+            "text": "Received a message from PG owner",
+            "time": str(msg.get("sent_at") or ""),
+        })
+    for comp in student_complaints[:2]:
+        recent_activity.append({
+            "icon": "📝",
+            "text": f"Submitted {comp.get('type', 'Complaint')} ({comp.get('status', 'Pending')})",
+            "time": str(comp.get("created_at") or ""),
+        })
+
+    student_notification_count = sum(
+        1
+        for item in student_notifications
+        if not student_notifications_seen_at or str(item.get("time") or "") > student_notifications_seen_at
+    )
+    unread_messages_count = unread_admin_dms + len(owner_messages)
+
+    current_rent_month = datetime.now().strftime("%Y-%m")
+    current_rent_status = "Pending"
+    student_bills: list[dict[str, Any]] = []
+    if enrollment_dict is not None:
+        pay_doc = db.rent_payments.find_one(
+            {"enrollment_id": int(enrollment_dict["id"]), "month": current_rent_month},
+            {"_id": 0, "status": 1, "paid_at": 1, "payment_method": 1, "receipt_image": 1},
+        )
+        if pay_doc:
+            current_rent_status = str(pay_doc.get("status") or "Pending")
+            enrollment_dict["rent_paid_at"] = str(pay_doc.get("paid_at") or "")
+            enrollment_dict["rent_payment_method"] = str(pay_doc.get("payment_method") or "")
+            enrollment_dict["rent_receipt_image"] = str(pay_doc.get("receipt_image") or "")
+        student_bills = list(
+            db.student_bills.find(
+                {"student_id": student_id, "pg_id": int(enrollment_dict["pg_id"])},
+                {"_id": 0},
+            ).sort("id", DESCENDING)
+        )
+
     return render_template(
-        "profile.html",
+        "student_dashboard.html",
         user=g.user,
         enrollment=enrollment_dict,
         owner_messages=owner_messages,
         latest_request=latest_request,
+        recommended_pgs=recommended_pgs,
+        student_complaints_count=student_complaints_count,
+        unread_messages_count=unread_messages_count,
         student_notifications=student_notifications,
-        student_notification_count=sum(
-            1
-            for item in student_notifications
-            if not student_notifications_seen_at or str(item.get("time") or "") > student_notifications_seen_at
-        ),
-        student_updates_token=get_student_updates_token(g.user["id"]),
-        direct_messages=get_user_direct_messages(db, int(g.user["id"])),
+        student_notification_count=student_notification_count + unread_admin_dms,
+        recent_activity=recent_activity[:5],
+        avg_rating=None,
+        student_updates_token=get_student_updates_token(student_id),
+        direct_messages=direct_messages,
+        active_tab=active_tab,
+        current_rent_month=current_rent_month,
+        current_rent_status=current_rent_status,
+        student_bills=student_bills,
     )
+
+
+@app.post("/student/rent/pay")
+@login_required
+@role_required("Student")
+def student_pay_rent():
+    student_id = int(g.user["id"])
+    payment_method = request.form.get("payment_method", "UPI").strip() or "UPI"
+    payment_ref = request.form.get("payment_ref", "").strip()
+    rent_month = request.form.get("month", "").strip()
+    if not re.match(r"^\d{4}-\d{2}$", rent_month):
+        rent_month = datetime.now().strftime("%Y-%m")
+
+    db = get_db()
+    enrollment = get_active_enrollment_for_student(student_id)
+    if enrollment is None:
+        flash("You are not currently enrolled in any PG.", "error")
+        return redirect("/student/enrolled")
+
+    pg = db.pgs.find_one({"id": int(enrollment["pg_id"])}, {"_id": 0, "id": 1, "name": 1, "rent": 1, "owner_id": 1})
+    if pg is None:
+        flash("PG not found.", "error")
+        return redirect("/student/enrolled")
+
+    owner_id = int(pg["owner_id"]) if pg.get("owner_id") is not None else None
+    amount = int(pg.get("rent") or 0)
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    receipt_upload = request.files.get("receipt_image")
+    receipt_image = ""
+    if receipt_upload and receipt_upload.filename:
+        try:
+            receipt_image = save_uploaded_image(
+                receipt_upload,
+                max_size_bytes=MAX_COLLEGE_ID_IMAGE_SIZE_BYTES,
+            )
+        except ValueError as error:
+            flash(str(error), "error")
+            return redirect("/student/enrolled")
+
+    existing = db.rent_payments.find_one(
+        {"enrollment_id": int(enrollment["id"]), "month": rent_month}, {"_id": 0, "id": 1}
+    )
+    if existing:
+        update_fields = {
+            "status": "Paid",
+            "amount": amount,
+            "payment_method": payment_method,
+            "payment_ref": payment_ref,
+            "paid_by": "Student",
+            "paid_at": now_str,
+            "updated_at": now_str,
+        }
+        if receipt_image:
+            update_fields["receipt_image"] = receipt_image
+        db.rent_payments.update_one({"id": int(existing["id"])}, {"$set": update_fields})
+    else:
+        db.rent_payments.insert_one(
+            {
+                "id": get_next_sequence(db, "rent_payments"),
+                "enrollment_id": int(enrollment["id"]),
+                "pg_id": int(pg["id"]),
+                "owner_id": owner_id,
+                "student_id": student_id,
+                "student_name": str(g.user.get("name") or "Student"),
+                "month": rent_month,
+                "amount": amount,
+                "status": "Paid",
+                "payment_method": payment_method,
+                "payment_ref": payment_ref,
+                "receipt_image": receipt_image,
+                "paid_by": "Student",
+                "paid_at": now_str,
+                "updated_at": now_str,
+            }
+        )
+
+    if owner_id is not None:
+        ref_note = f" (Ref: {payment_ref})" if payment_ref else ""
+        receipt_note = " Payment receipt screenshot attached in PG Rents." if receipt_image else ""
+        db.direct_messages.insert_one(
+            {
+                "id": get_next_sequence(db, "direct_messages"),
+                "sender_id": student_id,
+                "sender_role": "Student",
+                "receiver_id": owner_id,
+                "receiver_role": "Owner",
+                "subject": f"Rent Paid — {pg['name']} ({rent_month})",
+                "message": (
+                    f"{g.user.get('name', 'Student')} marked rent of ₹{amount} for {pg['name']} "
+                    f"({rent_month}) as PAID via {payment_method}{ref_note}.{receipt_note}"
+                ),
+                "is_read": False,
+                "created_at": now_str,
+            }
+        )
+    flash(f"Rent payment of ₹{amount} for {rent_month} recorded and owner notified!", "success")
+    return redirect("/student/enrolled")
+
+
+@app.post("/student/bills/<int:bill_id>/pay")
+@login_required
+@role_required("Student")
+def student_pay_bill(bill_id: int):
+    student_id = int(g.user["id"])
+    payment_method = request.form.get("payment_method", "UPI").strip() or "UPI"
+    payment_ref = request.form.get("payment_ref", "").strip()
+    db = get_db()
+    bill = db.student_bills.find_one({"id": bill_id, "student_id": student_id}, {"_id": 0})
+    if bill is None:
+        flash("Bill not found.", "error")
+        return redirect("/student/enrolled")
+
+    receipt_upload = request.files.get("receipt_image")
+    receipt_image = ""
+    if receipt_upload and receipt_upload.filename:
+        try:
+            receipt_image = save_uploaded_image(
+                receipt_upload,
+                max_size_bytes=MAX_COLLEGE_ID_IMAGE_SIZE_BYTES,
+            )
+        except ValueError as error:
+            flash(str(error), "error")
+            return redirect("/student/enrolled")
+
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    update_fields: dict[str, Any] = {
+        "status": "Paid",
+        "payment_method": payment_method,
+        "payment_ref": payment_ref,
+        "paid_at": now_str,
+    }
+    if receipt_image:
+        update_fields["receipt_image"] = receipt_image
+    db.student_bills.update_one({"id": bill_id, "student_id": student_id}, {"$set": update_fields})
+
+    if bill.get("owner_id") is not None:
+        ref_note = f" (Ref: {payment_ref})" if payment_ref else ""
+        receipt_note = " Payment receipt screenshot attached in PG Rents." if receipt_image else ""
+        db.direct_messages.insert_one(
+            {
+                "id": get_next_sequence(db, "direct_messages"),
+                "sender_id": student_id,
+                "sender_role": "Student",
+                "receiver_id": int(bill["owner_id"]),
+                "receiver_role": "Owner",
+                "subject": f"Bill Paid — {bill.get('title', 'Bill')}",
+                "message": (
+                    f"{g.user.get('name', 'Student')} paid bill '{bill.get('title', 'Bill')}' "
+                    f"({bill.get('category', 'Expense')}) of ₹{bill.get('amount', 0)} via "
+                    f"{payment_method}{ref_note}.{receipt_note}"
+                ),
+                "is_read": False,
+                "created_at": now_str,
+            }
+        )
+    flash(f"Marked '{bill.get('title', 'Bill')}' as Paid and notified the owner!", "success")
+    return redirect("/student/enrolled")
+
+
+@app.post("/student/message-owner")
+@login_required
+@role_required("Student")
+def student_message_owner():
+    student_id = int(g.user["id"])
+    message_text = request.form.get("message", "").strip()
+    if not message_text:
+        flash("Please enter a message.", "error")
+        return redirect("/student/enrolled")
+
+    db = get_db()
+    enrollment = get_active_enrollment_for_student(student_id)
+    if enrollment is None:
+        flash("You are not currently enrolled in any PG.", "error")
+        return redirect("/student/enrolled")
+
+    pg = db.pgs.find_one({"id": int(enrollment["pg_id"])}, {"_id": 0, "id": 1, "name": 1, "owner_id": 1})
+    if pg is None or pg.get("owner_id") is None:
+        flash("PG owner not found.", "error")
+        return redirect("/student/enrolled")
+
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    db.direct_messages.insert_one(
+        {
+            "id": get_next_sequence(db, "direct_messages"),
+            "sender_id": student_id,
+            "sender_role": "Student",
+            "receiver_id": int(pg["owner_id"]),
+            "receiver_role": "Owner",
+            "subject": f"Message from {g.user.get('name', 'Student')} ({pg['name']})",
+            "message": message_text,
+            "is_read": False,
+            "created_at": now_str,
+        }
+    )
+    flash("Message sent to your PG owner!", "success")
+    return redirect("/student/messages")
 
 
 @app.get("/api/student/updates-token")
@@ -2182,7 +2604,29 @@ def pg_details(pg_id: int):
     pg_resources = list(
         db.pg_resources.find({"pg_id": pg_id}, {"_id": 0}).sort("id", DESCENDING)
     )
-    return render_template("pg_details.html", pg=pg, pg_resources=pg_resources)
+    active_enrollment = (
+        get_active_enrollment_for_student(int(g.user["id"]))
+        if g.user and g.user.get("role") == "Student"
+        else None
+    )
+    is_enrolled_here = bool(
+        active_enrollment is not None and int(active_enrollment.get("pg_id", -1)) == int(pg_id)
+    )
+    next_rent_due_date = (
+        get_next_rent_due_date(active_enrollment.get("enrolled_at"))
+        if is_enrolled_here and active_enrollment is not None
+        else ""
+    )
+    hide_enrollment_form = is_enrolled_here or request.args.get("view") == "enrolled"
+    return render_template(
+        "pg_details.html",
+        pg=pg,
+        pg_resources=pg_resources,
+        is_enrolled_here=is_enrolled_here,
+        active_enrollment=active_enrollment,
+        next_rent_due_date=next_rent_due_date,
+        hide_enrollment_form=hide_enrollment_form,
+    )
 
 
 @app.route("/pg-details.html")
@@ -2197,20 +2641,39 @@ def pg_details_legacy():
 
 @app.route("/owner-dashboard")
 @app.route("/owner-dashboard.html")
+def legacy_owner_dashboard_redirect():
+    edit_pg_id = request.args.get("edit_pg_id", type=int)
+    if edit_pg_id:
+        return redirect(url_for("owner_dashboard", edit_pg_id=edit_pg_id), code=302)
+    return redirect(url_for("owner_dashboard"), code=302)
+
+
+@app.route("/owner/pgs", defaults={"active_tab": "my-pgs"})
+@app.route("/owner/add-pg", defaults={"active_tab": "add-pg"})
+@app.route("/owner/rents", defaults={"active_tab": "rents"})
+@app.route("/owner/messages", defaults={"active_tab": "messages"})
+@app.route("/owner/feedback", defaults={"active_tab": "feedback"})
+@app.route("/owner/complaints", defaults={"active_tab": "complaints"})
+@app.route("/owner/analytics", defaults={"active_tab": "analytics"})
+@app.route("/owner/profile", defaults={"active_tab": "profile"})
+@app.route("/owner/settings", defaults={"active_tab": "settings"})
+@app.route("/owner/dashboard", defaults={"active_tab": "overview"})
 @login_required
 @role_required("Owner")
-def owner_dashboard():
+def owner_dashboard(active_tab: str = "overview"):
     db = get_db()
+    process_due_rent_reminders(db)
+    owner_id = int(g.user["id"])
     edit_pg_id = request.args.get("edit_pg_id", type=int)
     edit_pg = None
 
     if edit_pg_id:
-        row = clean_doc(db.pgs.find_one({"id": edit_pg_id, "owner_id": g.user["id"]}, {"_id": 0}))
+        row = clean_doc(db.pgs.find_one({"id": edit_pg_id, "owner_id": owner_id}, {"_id": 0}))
         if row:
             edit_pg = pg_row_to_dict(row)
 
-    owner_pgs = get_owner_pgs_with_students(g.user["id"])
-    complaint_notifications = get_owner_complaint_notifications(g.user["id"])
+    owner_pgs = get_owner_pgs_with_students(owner_id)
+    complaint_notifications = get_owner_complaint_notifications(owner_id)
     notification_badge_count = sum(
         1
         for item in complaint_notifications
@@ -2218,12 +2681,131 @@ def owner_dashboard():
         and (item.get("status") or "").strip().lower() != "resolved"
     )
 
-    owner_pg_ids = [int(pg["id"]) for pg in owner_pgs]
+    pg_name_map = {int(pg["id"]): pg["name"] for pg in owner_pgs}
+    owner_pg_ids = list(pg_name_map.keys())
     pending_enrollments_count = (
         int(db.enrollment_requests.count_documents({"pg_id": {"$in": owner_pg_ids}, "status": "Pending"}))
         if owner_pg_ids
         else 0
     )
+    total_inquiries = (
+        int(db.enrollment_requests.count_documents({"pg_id": {"$in": owner_pg_ids}}))
+        if owner_pg_ids
+        else 0
+    )
+    current_month_prefix = datetime.now().strftime("%Y-%m")
+    monthly_inquiries = (
+        int(
+            db.enrollment_requests.count_documents({
+                "pg_id": {"$in": owner_pg_ids},
+                "requested_at": {"$regex": f"^{re.escape(current_month_prefix)}"},
+            })
+        )
+        if owner_pg_ids
+        else 0
+    )
+    recent_inquiries = (
+        list(
+            db.enrollment_requests.find({"pg_id": {"$in": owner_pg_ids}}, {"_id": 0})
+            .sort("id", DESCENDING)
+            .limit(6)
+        )
+        if owner_pg_ids
+        else []
+    )
+    for req in recent_inquiries:
+        req["pg_name"] = pg_name_map.get(int(req["pg_id"]), "PG")
+
+    total_occupied_seats = sum(len(pg.get("enrolled_students") or []) for pg in owner_pgs)
+    total_available_seats = sum(int(pg.get("vacant_seats") or 0) for pg in owner_pgs)
+
+    direct_messages = get_user_direct_messages(db, owner_id)
+    unread_admin_dms = sum(
+        1 for m in direct_messages if int(m.get("receiver_id", -1)) == owner_id and not m.get("is_read")
+    )
+
+    # PG Rents & Full Budget calculation for selected month (YYYY-MM)
+    rent_month = request.args.get("month", "").strip()
+    if not re.match(r"^\d{4}-\d{2}$", rent_month):
+        rent_month = datetime.now().strftime("%Y-%m")
+
+    rent_payments_map: dict[int, dict[str, Any]] = {}
+    if owner_pg_ids:
+        for pay in db.rent_payments.find(
+            {"owner_id": owner_id, "month": rent_month}, {"_id": 0}
+        ):
+            rent_payments_map[int(pay["enrollment_id"])] = pay
+
+    rent_rows: list[dict[str, Any]] = []
+    expected_rent = 0
+    collected_rent = 0
+    paid_count = 0
+    pending_count = 0
+    for pg in owner_pgs:
+        pg_rent_val = int(pg.get("rent") or 0)
+        for stu in pg.get("enrolled_students") or []:
+            enr_id = int(stu.get("id", 0))
+            pay = rent_payments_map.get(enr_id)
+            status = str((pay or {}).get("status") or "Pending")
+            amount = int((pay or {}).get("amount") or pg_rent_val)
+            expected_rent += amount
+            if status == "Paid":
+                collected_rent += amount
+                paid_count += 1
+            else:
+                pending_count += 1
+            rent_rows.append(
+                {
+                    "enrollment_id": enr_id,
+                    "student_id": stu.get("student_id"),
+                    "student_name": stu.get("student_name") or "Student",
+                    "contact": stu.get("contact") or "",
+                    "pg_id": int(pg["id"]),
+                    "pg_name": pg["name"],
+                    "amount": amount,
+                    "enrolled_at": str(stu.get("enrolled_at") or ""),
+                    "next_due_date": get_next_rent_due_date(stu.get("enrolled_at")),
+                    "status": status,
+                    "paid_at": str((pay or {}).get("paid_at") or ""),
+                    "receipt_image": str((pay or {}).get("receipt_image") or ""),
+                }
+            )
+
+    pg_expenses = list(
+        db.pg_expenses.find({"owner_id": owner_id, "month": rent_month}, {"_id": 0}).sort("id", DESCENDING)
+    )
+    expense_ids = [int(e["id"]) for e in pg_expenses]
+    bills_by_expense: dict[int, list[dict[str, Any]]] = {}
+    if expense_ids:
+        all_bills = list(
+            db.student_bills.find({"expense_id": {"$in": expense_ids}, "owner_id": owner_id}, {"_id": 0})
+        )
+        bill_student_ids = list({int(b["student_id"]) for b in all_bills if b.get("student_id") is not None})
+        bill_student_map: dict[int, str] = {}
+        if bill_student_ids:
+            for u in db.users.find({"id": {"$in": bill_student_ids}}, {"_id": 0, "id": 1, "name": 1}):
+                bill_student_map[int(u["id"])] = str(u.get("name") or "Student")
+        for b in all_bills:
+            b["student_name"] = bill_student_map.get(int(b.get("student_id", -1)), "Student")
+            bills_by_expense.setdefault(int(b["expense_id"]), []).append(b)
+    for exp in pg_expenses:
+        exp["pg_name"] = pg_name_map.get(int(exp.get("pg_id", -1)), "All PGs")
+        exp_bills = bills_by_expense.get(int(exp["id"]), [])
+        exp["student_bills"] = exp_bills
+        exp["paid_bills_count"] = sum(1 for b in exp_bills if b.get("status") == "Paid")
+        exp["total_bills_count"] = len(exp_bills)
+    total_expenses = sum(int(exp.get("amount") or 0) for exp in pg_expenses)
+    pending_rent = max(0, expected_rent - collected_rent)
+    budget_summary = {
+        "month": rent_month,
+        "expected_rent": expected_rent,
+        "collected_rent": collected_rent,
+        "pending_rent": pending_rent,
+        "total_expenses": total_expenses,
+        "net_balance": collected_rent - total_expenses,
+        "paid_count": paid_count,
+        "pending_count": pending_count,
+    }
 
     return render_template(
         "owner_dashboard.html",
@@ -2233,9 +2815,280 @@ def owner_dashboard():
         complaint_notifications=complaint_notifications,
         notification_badge_count=notification_badge_count,
         pending_enrollments_count=pending_enrollments_count,
-        owner_updates_token=get_owner_updates_token(g.user["id"]),
-        direct_messages=get_user_direct_messages(db, int(g.user["id"])),
+        total_inquiries=total_inquiries,
+        monthly_inquiries=monthly_inquiries,
+        recent_inquiries=recent_inquiries,
+        total_occupied_seats=total_occupied_seats,
+        total_available_seats=total_available_seats,
+        total_unread_badge=pending_enrollments_count + unread_admin_dms,
+        avg_rating=None,
+        owner_updates_token=get_owner_updates_token(owner_id),
+        direct_messages=direct_messages,
+        active_tab="add-pg" if edit_pg else active_tab,
+        rent_rows=rent_rows,
+        pg_expenses=pg_expenses,
+        budget_summary=budget_summary,
+        rent_month=rent_month,
     )
+
+
+@app.post("/owner/rents/mark")
+@login_required
+@role_required("Owner")
+def owner_mark_rent():
+    owner_id = int(g.user["id"])
+    enrollment_id = parse_int(request.form.get("enrollment_id", "").strip(), min_value=1)
+    rent_month = request.form.get("month", "").strip()
+    new_status = request.form.get("status", "Paid").strip()
+    if new_status not in ("Paid", "Pending"):
+        new_status = "Pending"
+    if not re.match(r"^\d{4}-\d{2}$", rent_month):
+        rent_month = datetime.now().strftime("%Y-%m")
+    if enrollment_id is None:
+        flash("Invalid enrollment record.", "error")
+        return redirect(url_for("owner_dashboard", month=rent_month))
+
+    db = get_db()
+    enr = db.enrollments.find_one({"id": enrollment_id, "active": 1}, {"_id": 0})
+    if enr is None:
+        flash("Enrollment not found.", "error")
+        return redirect("/owner/rents?month=" + rent_month)
+
+    pg = db.pgs.find_one({"id": int(enr["pg_id"]), "owner_id": owner_id}, {"_id": 0, "id": 1, "name": 1, "rent": 1})
+    if pg is None:
+        flash("Unauthorized access.", "error")
+        return redirect("/owner/rents?month=" + rent_month)
+
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    existing = db.rent_payments.find_one(
+        {"enrollment_id": enrollment_id, "month": rent_month}, {"_id": 0, "id": 1}
+    )
+    amount = int(pg.get("rent") or 0)
+    if existing:
+        db.rent_payments.update_one(
+            {"id": int(existing["id"])},
+            {
+                "$set": {
+                    "status": new_status,
+                    "amount": amount,
+                    "paid_at": now_str if new_status == "Paid" else "",
+                    "updated_at": now_str,
+                }
+            },
+        )
+    else:
+        db.rent_payments.insert_one(
+            {
+                "id": get_next_sequence(db, "rent_payments"),
+                "enrollment_id": enrollment_id,
+                "pg_id": int(pg["id"]),
+                "owner_id": owner_id,
+                "student_id": int(enr["student_id"]),
+                "student_name": str(enr.get("student_name") or "Student"),
+                "month": rent_month,
+                "amount": amount,
+                "status": new_status,
+                "paid_at": now_str if new_status == "Paid" else "",
+                "updated_at": now_str,
+            }
+        )
+    flash(
+        f"Marked {enr.get('student_name', 'Student')}'s rent for {rent_month} as {new_status}.",
+        "success",
+    )
+    return redirect(f"/owner/rents?month={rent_month}")
+
+
+def send_expense_bills_to_students(
+    db: Database,
+    owner_id: int,
+    pg: dict[str, Any],
+    expense_doc: dict[str, Any],
+    split_equally: bool = False,
+) -> int:
+    enrolled_students = list(
+        db.enrollments.find({"pg_id": int(pg["id"]), "active": 1}, {"_id": 0})
+    )
+    if not enrolled_students:
+        return 0
+
+    total_amount = int(expense_doc.get("amount") or 0)
+    per_student_amount = (
+        max(1, round(total_amount / len(enrolled_students)))
+        if split_equally and len(enrolled_students) > 0
+        else total_amount
+    )
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    sent_count = 0
+    for stu in enrolled_students:
+        student_id = stu.get("student_id")
+        if student_id is None:
+            continue
+        student_id = int(student_id)
+        db.student_bills.insert_one(
+            {
+                "id": get_next_sequence(db, "student_bills"),
+                "expense_id": int(expense_doc["id"]),
+                "pg_id": int(pg["id"]),
+                "pg_name": str(pg.get("name") or "PG"),
+                "owner_id": owner_id,
+                "student_id": student_id,
+                "enrollment_id": int(stu.get("id", 0)),
+                "category": str(expense_doc.get("category") or "Expense"),
+                "title": str(expense_doc.get("title") or "Bill"),
+                "amount": per_student_amount,
+                "expense_date": str(expense_doc.get("expense_date") or ""),
+                "month": str(expense_doc.get("month") or ""),
+                "split_equally": split_equally,
+                "status": "Pending",
+                "paid_at": "",
+                "created_at": now_str,
+            }
+        )
+        split_note = " (split equally)" if split_equally and len(enrolled_students) > 1 else ""
+        msg = (
+            f"New {expense_doc.get('category', 'Expense')} Bill: {expense_doc.get('title', 'Bill')} "
+            f"for {pg.get('name', 'PG')} — ₹{per_student_amount}{split_note}. "
+            f"View & pay in My Enrolled PGs."
+        )
+        db.direct_messages.insert_one(
+            {
+                "id": get_next_sequence(db, "direct_messages"),
+                "sender_id": owner_id,
+                "sender_role": "Owner",
+                "receiver_id": student_id,
+                "receiver_role": "Student",
+                "subject": f"{expense_doc.get('category', 'Expense')} Bill — {pg.get('name', 'PG')}",
+                "message": msg,
+                "is_read": False,
+                "created_at": now_str,
+            }
+        )
+        db.owner_messages.insert_one(
+            {
+                "id": get_next_sequence(db, "owner_messages"),
+                "enrollment_id": int(stu.get("id", 0)),
+                "pg_id": int(pg["id"]),
+                "student_id": student_id,
+                "owner_id": owner_id,
+                "message": msg,
+                "created_at": now_str,
+            }
+        )
+        sent_count += 1
+    db.pg_expenses.update_one(
+        {"id": int(expense_doc["id"])},
+        {"$set": {"sent_to_students": True, "sent_count": sent_count}},
+    )
+    return sent_count
+
+
+@app.post("/owner/budget/expense/add")
+@login_required
+@role_required("Owner")
+def owner_add_expense():
+    owner_id = int(g.user["id"])
+    pg_id = parse_int(request.form.get("pg_id", "").strip(), min_value=1)
+    category = request.form.get("category", "Other").strip() or "Other"
+    title = request.form.get("title", "").strip()
+    amount = parse_int(request.form.get("amount", "").strip(), min_value=1)
+    expense_date = request.form.get("expense_date", "").strip() or datetime.now().strftime("%Y-%m-%d")
+    send_to_students = request.form.get("send_to_students") == "1"
+    split_equally = request.form.get("split_equally") == "1"
+    rent_month = expense_date[:7] if re.match(r"^\d{4}-\d{2}-\d{2}$", expense_date) else datetime.now().strftime("%Y-%m")
+
+    if not title or amount is None or pg_id is None:
+        flash("Please enter a valid PG, expense description, and amount.", "error")
+        return redirect(f"/owner/rents?month={rent_month}")
+
+    db = get_db()
+    pg = db.pgs.find_one({"id": pg_id, "owner_id": owner_id}, {"_id": 0, "id": 1, "name": 1})
+    if pg is None:
+        flash("Unauthorized PG selection.", "error")
+        return redirect(f"/owner/rents?month={rent_month}")
+
+    expense_doc = {
+        "id": get_next_sequence(db, "pg_expenses"),
+        "owner_id": owner_id,
+        "pg_id": pg_id,
+        "category": category,
+        "title": title,
+        "amount": amount,
+        "expense_date": expense_date,
+        "month": rent_month,
+        "sent_to_students": False,
+        "sent_count": 0,
+        "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    db.pg_expenses.insert_one(expense_doc)
+    if send_to_students:
+        sent_count = send_expense_bills_to_students(db, owner_id, pg, expense_doc, split_equally=split_equally)
+        flash(
+            f"Added expense '{title}' (₹{amount}) and sent bill to {sent_count} student(s) in {pg['name']}.",
+            "success",
+        )
+    else:
+        flash(f"Added expense '{title}' (₹{amount}) to {pg['name']}.", "success")
+    return redirect(f"/owner/rents?month={rent_month}")
+
+
+@app.post("/owner/budget/expense/<int:expense_id>/send")
+@login_required
+@role_required("Owner")
+def owner_send_expense_bill(expense_id: int):
+    owner_id = int(g.user["id"])
+    rent_month = request.form.get("month", "").strip() or datetime.now().strftime("%Y-%m")
+    split_equally = request.form.get("split_equally") == "1"
+    db = get_db()
+    expense_doc = db.pg_expenses.find_one({"id": expense_id, "owner_id": owner_id}, {"_id": 0})
+    if expense_doc is None:
+        flash("Expense not found.", "error")
+        return redirect(f"/owner/rents?month={rent_month}")
+    pg = db.pgs.find_one({"id": int(expense_doc["pg_id"]), "owner_id": owner_id}, {"_id": 0, "id": 1, "name": 1})
+    if pg is None:
+        flash("PG not found.", "error")
+        return redirect(f"/owner/rents?month={rent_month}")
+    sent_count = send_expense_bills_to_students(db, owner_id, pg, expense_doc, split_equally=split_equally)
+    if sent_count:
+        flash(f"Sent '{expense_doc['title']}' bill to {sent_count} enrolled student(s).", "success")
+    else:
+        flash("No active enrolled students in this PG to send the bill to.", "error")
+    return redirect(f"/owner/rents?month={rent_month}")
+
+
+@app.post("/owner/budget/expense/<int:expense_id>/delete")
+@login_required
+@role_required("Owner")
+def owner_delete_expense(expense_id: int):
+    owner_id = int(g.user["id"])
+    rent_month = request.form.get("month", "").strip() or datetime.now().strftime("%Y-%m")
+    db = get_db()
+    res = db.pg_expenses.delete_one({"id": expense_id, "owner_id": owner_id})
+    if res.deleted_count:
+        flash("Expense removed from PG budget.", "success")
+    else:
+        flash("Expense not found.", "error")
+    return redirect(f"/owner/rents?month={rent_month}")
+
+
+@app.post("/owner/pg/<int:pg_id>/seats")
+@login_required
+@role_required("Owner")
+def owner_update_pg_seats(pg_id: int):
+    vacant_seats = parse_int(request.form.get("vacant_seats", "").strip(), min_value=0)
+    if vacant_seats is None:
+        flash("Available seats must be 0 or more.", "error")
+        return redirect(url_for("owner_dashboard"))
+    db = get_db()
+    result = db.pgs.update_one(
+        {"id": pg_id, "owner_id": int(g.user["id"])},
+        {"$set": {"vacant_seats": vacant_seats, "updated_at": utc_now_str()}},
+    )
+    if result.matched_count == 0:
+        flash("PG not found or unauthorized.", "error")
+    else:
+        flash("Available seats updated successfully.", "success")
+    return redirect(url_for("owner_dashboard"))
 
 
 @app.post("/owner/profile/update")

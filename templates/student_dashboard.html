@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PG Buddy | Student Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+</head>
+
+<body>
+    {% set first_name = (user.name or 'Student').split(' ')[0] %}
+    {% set initials = ((user.name or 'S').split(' ')[0][0] ~ ((user.name or '').split(' ')[1][0] if (user.name or
+    '').split(' ')|length > 1 else ''))|upper %}
+    <div class="db-shell" id="studentShell"
+        data-initial-tab="{{ active_tab or 'overview' }}"
+        data-seen-url="{{ url_for('mark_student_notifications_seen') }}">
+        <div class="db-overlay" id="dbOverlay"></div>
+        <aside class="db-sidebar" id="dbSidebar">
+            <div class="db-brand">
+                <div class="db-brand-icon">
+                    <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                        stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M3 10.5L12 3l9 7.5"></path>
+                        <path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"></path>
+                    </svg>
+                </div>
+                <div class="db-brand-name">PG Buddy</div>
+                <div class="db-brand-tagline">A Better Stay<br>For A Better Start.</div>
+            </div>
+
+            <nav class="db-nav">
+                <button type="button" class="db-nav-item active" data-tab="overview"><span
+                        class="nav-left"><span>🏠</span><span>Dashboard</span></span></button>
+                <a href="{{ url_for('home') }}" class="db-nav-item"><span class="nav-left"><span>🔍</span><span>Search
+                            PGs</span></span></a>
+                <button type="button" class="db-nav-item" data-tab="enrolled"><span
+                        class="nav-left"><span>🔖</span><span>My Enrolled PGs</span></span></button>
+                <button type="button" class="db-nav-item" data-tab="messages">
+                    <span class="nav-left"><span>💬</span><span>Messages</span></span>
+                    {% if unread_messages_count > 0 %}<span class="db-nav-badge">{{ unread_messages_count }}</span>{%
+                    endif %}
+                </button>
+                <a href="{{ url_for('complaints') }}" class="db-nav-item"><span
+                        class="nav-left"><span>⚠️</span><span>Complaints</span></span></a>
+                <a href="{{ url_for('resources') }}" class="db-nav-item"><span
+                        class="nav-left"><span>📖</span><span>Resources</span></span></a>
+                <a href="{{ url_for('emergency') }}" class="db-nav-item"><span
+                        class="nav-left"><span>➕</span><span>Emergency services</span></span></a>
+                <button type="button" class="db-nav-item" data-tab="settings"><span
+                        class="nav-left"><span>⚙️</span><span>Settings</span></span></button>
+                <button type="button" class="db-nav-item" data-tab="profile"><span
+                        class="nav-left"><span>👤</span><span>Profile</span></span></button>
+            </nav>
+
+            <div class="db-sidebar-footer">
+                <a href="{{ url_for('logout') }}" class="db-nav-item"><span
+                        class="nav-left"><span>🚪</span><span>Logout</span></span></a>
+            </div>
+        </aside>
+
+        <div class="db-main">
+            <header class="db-topbar">
+                <div class="db-topbar-left">
+                    <button type="button" class="db-menu-btn" id="dbMenuBtn" aria-label="Menu">☰</button>
+                    <form class="db-search-pill" method="get" action="{{ url_for('home') }}">
+                        <span>🔍</span>
+                        <input type="text" name="q" placeholder="Search PGs near you...">
+                    </form>
+                </div>
+                <div class="db-topbar-right">
+                    <button type="button" class="db-icon-btn" id="notifBtn" title="Notifications">
+                        🔔
+                        {% if student_notification_count > 0 %}<span class="db-notif-dot">{{ student_notification_count
+                            }}</span>{% endif %}
+                    </button>
+                    <button type="button" class="db-avatar" data-tab="profile" title="{{ user.name }}">{{ initials
+                        }}</button>
+                </div>
+            </header>
+
+            <main class="db-content">
+                {% with messages = get_flashed_messages(with_categories=True) %}
+                {% if messages %}
+                {% for category, message in messages %}
+                <div class="db-flash {{ 'success' if category == 'success' else 'error' }}">{{ message }}</div>
+                {% endfor %}
+                {% endif %}
+                {% endwith %}
+
+                <!-- OVERVIEW TAB -->
+                <section class="db-section active" id="tab-overview">
+                    <div class="db-welcome">
+                        <div>
+                            <h1>👋 Welcome, {{ first_name }}!</h1>
+                            <p>Find the best PGs and make your stay better!</p>
+                        </div>
+                        <div class="db-welcome-art" aria-hidden="true">🎓</div>
+                    </div>
+
+                    <div class="db-stats">
+                        <div class="db-stat-card lavender">
+                            <div class="db-stat-icon">🏠</div>
+                            <div class="db-stat-label">My Enrolled PGs</div>
+                            <div class="db-stat-value">{{ 1 if enrollment else 0 }}</div>
+                        </div>
+                        <div class="db-stat-card mint">
+                            <div class="db-stat-icon">💬</div>
+                            <div class="db-stat-label">Messages</div>
+                            <div class="db-stat-value">{{ unread_messages_count }}</div>
+                        </div>
+                        <div class="db-stat-card peach">
+                            <div class="db-stat-icon">⚠️</div>
+                            <div class="db-stat-label">Complaints</div>
+                            <div class="db-stat-value">{{ student_complaints_count }}</div>
+                        </div>
+                        <div class="db-stat-card sky">
+                            <div class="db-stat-icon">⭐</div>
+                            <div class="db-stat-label">Rating</div>
+                            <div class="db-stat-value">{% if avg_rating is not none %}{{ avg_rating }} ★{% else %}—{%
+                                endif %}</div>
+                        </div>
+                    </div>
+
+                    <div class="db-main-grid">
+                        <div>
+                            <div class="db-card">
+                                <div class="db-card-header">
+                                    <h2>🔍 Find PGs Near You</h2>
+                                    <a class="db-link" href="{{ url_for('home') }}">View All →</a>
+                                </div>
+                                <form class="db-search-bar" method="get" action="{{ url_for('home') }}">
+                                    <input type="text" name="q" placeholder="Search by area, college, or city...">
+                                    <button type="submit" class="db-btn db-btn-primary">Search</button>
+                                </form>
+                            </div>
+
+                            <div class="db-card">
+                                <div class="db-card-header">
+                                    <h2>⭐ Recommended PGs</h2>
+                                    <a class="db-link" href="{{ url_for('home') }}">View All →</a>
+                                </div>
+                                {% if recommended_pgs %}
+                                <div class="db-pg-grid">
+                                    {% for pg in recommended_pgs %}
+                                    <div class="db-pg-card">
+                                        {% if pg.image_urls %}
+                                        <img class="db-pg-thumb" src="{{ pg.image_urls[0]|media_url }}"
+                                            alt="{{ pg.name }}">
+                                        {% else %}
+                                        <div class="db-pg-thumb">🏠</div>
+                                        {% endif %}
+                                        <div class="db-pg-body">
+                                            <h4>{{ pg.name }}</h4>
+                                            <div class="db-pg-meta">📍 {{ pg.area|title }}, {{ pg.city|title }}</div>
+                                            <div class="db-pg-meta">🛏️ {{ pg.vacant_seats }} seats available · {{
+                                                pg.gender }}</div>
+                                            <div class="db-pg-price">{{ pg.rent|inr }}/month</div>
+                                            <a href="{{ url_for('pg_details', pg_id=pg.id) }}"
+                                                class="db-btn db-btn-outline db-btn-sm db-btn-block">View Details</a>
+                                        </div>
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                                {% else %}
+                                <div class="db-empty">No approved PG listings available yet. Check back soon!</div>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div>
+                            <div class="db-card">
+                                <div class="db-card-header">
+                                    <h3>⚡ Quick Links</h3>
+                                </div>
+                                <a href="{{ url_for('emergency') }}" class="db-list-item"><span>➕</span><span>Emergency
+                                        Services</span></a>
+                                <a href="{{ url_for('resources') }}" class="db-list-item"><span>📖</span><span>Browse PG
+                                        Resources</span></a>
+                                <a href="{{ url_for('complaints') }}" class="db-list-item"><span>❗</span><span>Report an
+                                        Issue</span></a>
+                            </div>
+
+                            <div class="db-card">
+                                <div class="db-card-header">
+                                    <h3>🕒 Your Activity</h3>
+                                    <button type="button" class="db-link" data-tab="messages">See All →</button>
+                                </div>
+                                {% if recent_activity %}
+                                {% for item in recent_activity %}
+                                <div class="db-list-item">
+                                    <span>{{ item.icon }}</span>
+                                    <div>
+                                        <div>{{ item.text }}</div>
+                                        {% if item.time %}<small>{{ item.time }}</small>{% endif %}
+                                    </div>
+                                </div>
+                                {% endfor %}
+                                {% else %}
+                                <div class="db-empty" style="padding:14px 4px;">No recent activity yet.</div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="db-support-banner">
+                        <div>
+                            <h3 style="font-size:17px; color:var(--db-sidebar);">Need Help?</h3>
+                            <p style="font-size:13.5px; color:#3e3569;">Find nearby hospitals, get support, or reach out
+                                to us anytime!</p>
+                        </div>
+                        <a href="{{ url_for('complaints') }}" class="db-btn db-btn-primary">🎧 Contact Support</a>
+                    </div>
+                </section>
+
+                <!-- MY ENROLLED PGs TAB -->
+                <section class="db-section" id="tab-enrolled">
+                    <div class="db-card">
+                        <div class="db-card-header">
+                            <h2>My Enrolled PGs</h2>
+                            <a href="{{ url_for('home') }}" class="db-btn db-btn-primary db-btn-sm">Find More PGs</a>
+                        </div>
+                        {% if enrollment %}
+                        <div class="db-pg-row">
+                            {% if enrollment.pg_image_urls %}
+                            <img class="db-pg-row-img" src="{{ enrollment.pg_image_urls[0]|media_url }}"
+                                alt="{{ enrollment.pg_name }}">
+                            {% else %}
+                            <div class="db-pg-row-img">🏠</div>
+                            {% endif %}
+                            <div class="db-pg-row-info">
+                                <h4>{{ enrollment.pg_name }} <span class="db-badge db-badge-active">Enrolled</span></h4>
+                                <div class="db-pg-meta">📍 {{ enrollment.pg_area|title }}, {{ enrollment.pg_city|title
+                                    }} · {{ enrollment.pg_rent|inr }}/month</div>
+                                <div class="db-pg-meta">Owner: {{ enrollment.owner_name or 'N/A' }} ({{
+                                    enrollment.pg_owner_contact or 'N/A' }}) · Enrolled: {{ enrollment.enrolled_at }}
+                                    {% if enrollment.next_rent_due_date %}<br>🔔 Next Rent Reminder: <strong>{{ enrollment.next_rent_due_date }}</strong>{% endif %}
+                                </div>
+                            </div>
+                            <div class="db-pg-row-actions" style="flex-wrap:wrap; justify-content:flex-end;">
+                                {% if current_rent_status == 'Paid' %}
+                                    <span class="db-badge db-badge-active" style="padding:7px 12px;">✓ Rent Paid ({{ current_rent_month }})</span>
+                                    {% if enrollment.rent_receipt_image %}
+                                        <a href="{{ enrollment.rent_receipt_image|media_url }}" target="_blank" rel="noopener" class="db-btn db-btn-outline db-btn-sm">🧾 View Receipt</a>
+                                    {% endif %}
+                                {% else %}
+                                    <button type="button" class="db-btn db-btn-primary db-btn-sm" onclick="document.getElementById('payRentBox').style.display = document.getElementById('payRentBox').style.display === 'none' ? 'block' : 'none';">💳 Pay Rent</button>
+                                {% endif %}
+                                {% if enrollment.pg_owner_contact %}
+                                    <a href="tel:{{ enrollment.pg_owner_contact }}" class="db-btn db-btn-outline db-btn-sm">📞 Call Owner</a>
+                                {% endif %}
+                                <button type="button" class="db-btn db-btn-outline db-btn-sm" onclick="document.getElementById('msgOwnerBox').style.display = document.getElementById('msgOwnerBox').style.display === 'none' ? 'block' : 'none';">💬 Message Owner</button>
+                                {% if enrollment.pg_lat and enrollment.pg_lng %}
+                                    <a href="https://www.google.com/maps?q={{ enrollment.pg_lat }},{{ enrollment.pg_lng }}" target="_blank" rel="noopener" class="db-btn db-btn-soft db-btn-sm">📍 Location</a>
+                                {% endif %}
+                                <a href="{{ url_for('pg_details', pg_id=enrollment.pg_id, view='enrolled') }}"
+                                    class="db-btn db-btn-soft db-btn-sm">View PG</a>
+                                <form method="post"
+                                    action="{{ url_for('exit_enrollment', enrollment_id=enrollment.id) }}"
+                                    onsubmit="return confirm('Are you sure you want to exit this PG?');">
+                                    <button type="submit" class="db-btn db-btn-danger db-btn-sm">Exit PG</button>
+                                </form>
+                            </div>
+                        </div>
+
+                        {% if current_rent_status != 'Paid' %}
+                        <div id="payRentBox" style="display:none; margin-top:14px; padding:16px; border:1px solid var(--db-border); border-radius:14px; background:#faf9ff;">
+                            <h4 style="margin-bottom:8px;">Pay Monthly Rent — {{ enrollment.pg_rent|inr }} ({{ current_rent_month }})</h4>
+                            <form method="post" action="{{ url_for('student_pay_rent') }}" enctype="multipart/form-data">
+                                <input type="hidden" name="month" value="{{ current_rent_month }}">
+                                <div class="db-form-grid">
+                                    <div class="db-field">
+                                        <label>Payment Method</label>
+                                        <select class="db-select" name="payment_method">
+                                            <option>UPI</option>
+                                            <option>Cash</option>
+                                            <option>Bank Transfer</option>
+                                            <option>Card</option>
+                                        </select>
+                                    </div>
+                                    <div class="db-field">
+                                        <label>UTR / Reference No. (optional)</label>
+                                        <input class="db-input" name="payment_ref" placeholder="e.g., UPI transaction ID">
+                                    </div>
+                                    <div class="db-field full">
+                                        <label>Upload Payment Receipt / Screenshot (optional, max 2 MB)</label>
+                                        <input class="db-input" type="file" name="receipt_image" accept="image/*">
+                                    </div>
+                                </div>
+                                <div style="margin-top:12px; display:flex; gap:8px;">
+                                    <button type="submit" class="db-btn db-btn-primary db-btn-sm">✓ Confirm Rent Payment</button>
+                                    <button type="button" class="db-btn db-btn-soft db-btn-sm" onclick="document.getElementById('payRentBox').style.display='none';">Cancel</button>
+                                </div>
+                            </form>
+                        </div>
+                        {% endif %}
+
+                        <div id="msgOwnerBox" style="display:none; margin-top:14px; padding:16px; border:1px solid var(--db-border); border-radius:14px; background:#faf9ff;">
+                            <h4 style="margin-bottom:8px;">Message {{ enrollment.owner_name or 'PG Owner' }}</h4>
+                            <form method="post" action="{{ url_for('student_message_owner') }}">
+                                <div class="db-field">
+                                    <textarea class="db-textarea" name="message" rows="3" placeholder="Type your message to the PG owner..." required></textarea>
+                                </div>
+                                <div style="margin-top:10px; display:flex; gap:8px;">
+                                    <button type="submit" class="db-btn db-btn-primary db-btn-sm">Send Message</button>
+                                    <button type="button" class="db-btn db-btn-soft db-btn-sm" onclick="document.getElementById('msgOwnerBox').style.display='none';">Cancel</button>
+                                </div>
+                            </form>
+                        </div>
+
+                        <div style="margin-top:20px;">
+                            <h3 style="margin-bottom:10px; font-size:16px;">🧾 Bills & Extra Charges from Owner</h3>
+                            {% if student_bills %}
+                                <div class="db-table-wrap">
+                                    <table class="db-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Bill</th>
+                                                <th>Category</th>
+                                                <th>Date</th>
+                                                <th>Amount</th>
+                                                <th>Status</th>
+                                                <th>Action</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {% for bill in student_bills %}
+                                            <tr>
+                                                <td><strong>{{ bill.title }}</strong>{% if bill.split_equally %} <small style="color:var(--db-muted);">(split)</small>{% endif %}</td>
+                                                <td>{{ bill.category }}</td>
+                                                <td>{{ bill.expense_date }}</td>
+                                                <td><strong>₹{{ bill.amount }}</strong></td>
+                                                <td><span class="db-badge {% if bill.status == 'Paid' %}db-badge-active{% else %}db-badge-pending{% endif %}">{{ bill.status }}</span></td>
+                                                <td>
+                                                    {% if bill.status != 'Paid' %}
+                                                    <button type="button" class="db-btn db-btn-sm" style="background:#16a34a; color:#fff; border:1px solid #16a34a;" onclick="const el = document.getElementById('payBillBox-{{ bill.id }}'); el.style.display = el.style.display === 'none' ? 'table-row' : 'none';">💳 Pay Bill</button>
+                                                    {% else %}
+                                                    <div style="display:flex; flex-direction:column; gap:4px; align-items:flex-start;">
+                                                        <small style="color:var(--db-muted);">Paid {{ bill.paid_at[:10] }}{% if bill.payment_method %} ({{ bill.payment_method }}){% endif %}</small>
+                                                        {% if bill.receipt_image %}
+                                                        <a href="{{ bill.receipt_image|media_url }}" target="_blank" rel="noopener" class="db-link" style="font-size:12px;">🧾 View Receipt</a>
+                                                        {% endif %}
+                                                    </div>
+                                                    {% endif %}
+                                                </td>
+                                            </tr>
+                                            {% if bill.status != 'Paid' %}
+                                            <tr id="payBillBox-{{ bill.id }}" style="display:none; background:#faf9ff;">
+                                                <td colspan="6" style="padding:14px 16px;">
+                                                    <form method="post" action="{{ url_for('student_pay_bill', bill_id=bill.id) }}" enctype="multipart/form-data">
+                                                        <div style="font-weight:600; margin-bottom:10px; color:var(--db-text);">Pay '{{ bill.title }}' — ₹{{ bill.amount }}</div>
+                                                        <div class="db-form-grid">
+                                                            <div class="db-field">
+                                                                <label>Payment Method</label>
+                                                                <select class="db-select" name="payment_method">
+                                                                    <option>UPI</option>
+                                                                    <option>Cash</option>
+                                                                    <option>Bank Transfer</option>
+                                                                    <option>Card</option>
+                                                                </select>
+                                                            </div>
+                                                            <div class="db-field">
+                                                                <label>UTR / Reference No. (optional)</label>
+                                                                <input class="db-input" name="payment_ref" placeholder="e.g., UPI transaction ID">
+                                                            </div>
+                                                            <div class="db-field full">
+                                                                <label>Upload Payment Receipt / Screenshot (optional, max 2 MB)</label>
+                                                                <input class="db-input" type="file" name="receipt_image" accept="image/*">
+                                                            </div>
+                                                        </div>
+                                                        <div style="margin-top:10px; display:flex; gap:8px;">
+                                                            <button type="submit" class="db-btn db-btn-primary db-btn-sm">✓ Confirm Bill Payment</button>
+                                                            <button type="button" class="db-btn db-btn-soft db-btn-sm" onclick="document.getElementById('payBillBox-{{ bill.id }}').style.display='none';">Cancel</button>
+                                                        </div>
+                                                    </form>
+                                                </td>
+                                            </tr>
+                                            {% endif %}
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            {% else %}
+                                <div class="db-empty" style="padding:14px;">No extra bills (electricity, mess, water, etc.) sent by your PG owner yet.</div>
+                            {% endif %}
+                        </div>
+                        {% elif latest_request %}
+                        <div class="db-pg-row">
+                            <div class="db-pg-row-img">⏳</div>
+                            <div class="db-pg-row-info">
+                                <h4>{{ latest_request.pg_name }} <span class="db-badge db-badge-pending">{{
+                                        latest_request.status }}</span></h4>
+                                <div class="db-pg-meta">Requested on {{ latest_request.requested_at }}</div>
+                                {% if latest_request.owner_note %}
+                                <div class="db-pg-meta">Note: {{ latest_request.owner_note }}</div>
+                                {% endif %}
+                            </div>
+                        </div>
+                        {% else %}
+                        <div class="db-empty">
+                            <p>No enrolled PGs yet.</p>
+                            <a href="{{ url_for('home') }}" class="db-btn db-btn-primary"
+                                style="margin-top:12px;">Search PGs Now</a>
+                        </div>
+                        {% endif %}
+                    </div>
+                </section>
+
+                <!-- MESSAGES TAB -->
+                <section class="db-section" id="tab-messages">
+                    <div class="db-card">
+                        <div class="db-card-header">
+                            <h2>Messages from Admin</h2>
+                        </div>
+                        {% if direct_messages %}
+                        {% for msg in direct_messages %}
+                        <div class="db-list-item">
+                            <span>{% if msg.is_announcement %}📢{% else %}📩{% endif %}</span>
+                            <div style="flex:1;">
+                                <strong>{{ msg.subject or 'Admin Message' }}</strong>
+                                <p style="font-size:13.5px; margin-top:2px;">{{ msg.body }}</p>
+                                <small>{{ msg.created_at }}</small>
+                            </div>
+                        </div>
+                        {% endfor %}
+                        {% else %}
+                        <div class="db-empty">No messages from Admin yet.</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="db-card">
+                        <div class="db-card-header">
+                            <h2>Messages from PG Owner</h2>
+                        </div>
+                        {% if owner_messages %}
+                        {% for msg in owner_messages %}
+                        <div class="db-list-item">
+                            <span>💬</span>
+                            <div style="flex:1;">
+                                <p style="font-size:13.5px;">{{ msg.text }}</p>
+                                <small>{{ msg.sent_at }}</small>
+                            </div>
+                        </div>
+                        {% endfor %}
+                        {% else %}
+                        <div class="db-empty">No messages from PG owner yet.</div>
+                        {% endif %}
+                    </div>
+                </section>
+
+                <!-- PROFILE TAB -->
+                <section class="db-section" id="tab-profile">
+                    <div class="db-card">
+                        <div class="db-card-header">
+                            <h2>My Profile</h2>
+                        </div>
+                        <form method="post" action="{{ url_for('update_student_profile') }}">
+                            <div class="db-form-grid">
+                                <div class="db-field">
+                                    <label>Full Name</label>
+                                    <input class="db-input" name="studentName" value="{{ user.name }}" required>
+                                </div>
+                                <div class="db-field">
+                                    <label>Email Address</label>
+                                    <input class="db-input" value="{{ user.email }}" disabled>
+                                </div>
+                                <div class="db-field">
+                                    <label>Mobile Number</label>
+                                    <input class="db-input" name="contact" maxlength="10" pattern="[0-9]{10}"
+                                        value="{{ user.contact or '' }}" required>
+                                </div>
+                                <div class="db-field">
+                                    <label>Gender</label>
+                                    <select class="db-select" name="gender" required>
+                                        <option value="Male" {% if user.gender=='Male' %}selected{% endif %}>Male
+                                        </option>
+                                        <option value="Female" {% if user.gender=='Female' %}selected{% endif %}>Female
+                                        </option>
+                                        <option value="Prefer not to say" {% if user.gender=='Prefer not to say' or
+                                            user.gender=='Other' %}selected{% endif %}>Prefer not to say</option>
+                                    </select>
+                                </div>
+                                <div class="db-field full">
+                                    <label>College Name</label>
+                                    <input class="db-input" name="college" value="{{ user.extra or '' }}" required>
+                                </div>
+                            </div>
+                            <div style="margin-top:16px;">
+                                <button type="submit" class="db-btn db-btn-primary">Save Changes</button>
+                            </div>
+                        </form>
+                    </div>
+                </section>
+
+                <!-- SETTINGS TAB -->
+                <section class="db-section" id="tab-settings">
+                    <div class="db-card">
+                        <div class="db-card-header">
+                            <h2>Account Settings</h2>
+                        </div>
+                        <p style="font-size:13.5px; color:var(--db-muted); margin-bottom:14px;">
+                            Manage your session, password, or permanently delete your student account.
+                        </p>
+                        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                            <a href="{{ url_for('forgot_password') }}" class="db-btn db-btn-outline">Reset Password</a>
+                            <a href="{{ url_for('logout') }}" class="db-btn db-btn-soft">Logout</a>
+                            <form method="post" action="{{ url_for('delete_student_account') }}"
+                                onsubmit="return confirm('Permanently delete your student account? This cannot be undone.');">
+                                <button type="submit" class="db-btn db-btn-danger">Delete Account</button>
+                            </form>
+                        </div>
+                    </div>
+                </section>
+            </main>
+
+            <footer class="db-footer">© 2026 PG Buddy. All rights reserved. | A Better Stay For A Better Start</footer>
+        </div>
+    </div>
+
+    <script>
+        (() => {
+            const sidebar = document.getElementById("dbSidebar");
+            const overlay = document.getElementById("dbOverlay");
+            const menuBtn = document.getElementById("dbMenuBtn");
+
+            const tabUrls = {
+                overview: "/student/dashboard",
+                enrolled: "/student/enrolled",
+                messages: "/student/messages",
+                settings: "/student/settings",
+                profile: "/student/profile",
+            };
+
+            function switchTab(tab, pushUrl = true) {
+                if (!tabUrls[tab]) tab = "overview";
+                document.querySelectorAll(".db-section").forEach(s => s.classList.remove("active"));
+                document.querySelectorAll(".db-nav-item[data-tab]").forEach(b => b.classList.remove("active"));
+                document.getElementById(`tab-${tab}`)?.classList.add("active");
+                document.querySelector(`.db-nav-item[data-tab="${tab}"]`)?.classList.add("active");
+                sidebar.classList.remove("open");
+                overlay.classList.remove("open");
+                if (pushUrl && window.location.pathname !== tabUrls[tab]) {
+                    window.history.pushState({ tab }, "", tabUrls[tab]);
+                }
+            }
+
+            document.querySelectorAll("[data-tab]").forEach(el => {
+                el.addEventListener("click", () => switchTab(el.dataset.tab));
+            });
+
+            window.addEventListener("popstate", () => {
+                const match = Object.entries(tabUrls).find(([, url]) => url === window.location.pathname);
+                switchTab(match ? match[0] : "overview", false);
+            });
+
+            menuBtn?.addEventListener("click", () => {
+                sidebar.classList.toggle("open");
+                overlay.classList.toggle("open");
+            });
+
+            overlay?.addEventListener("click", () => {
+                sidebar.classList.remove("open");
+                overlay.classList.remove("open");
+            });
+
+            document.getElementById("notifBtn")?.addEventListener("click", () => {
+                const seenUrl = document.getElementById("studentShell")?.dataset.seenUrl;
+                if (seenUrl) {
+                    fetch(seenUrl, { method: "POST" }).catch(() => { });
+                }
+                switchTab("messages");
+            });
+
+            const params = new URLSearchParams(window.location.search);
+            const initialTab = document.getElementById("studentShell")?.dataset.initialTab || "overview";
+            if (params.get("edit") === "1" || params.get("saved") === "1") {
+                switchTab("profile", true);
+            } else {
+                switchTab(initialTab, false);
+            }
+        })();
+    </script>
+</body>
+
+</html>

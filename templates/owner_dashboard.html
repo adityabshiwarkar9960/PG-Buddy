@@ -1,905 +1,801 @@
-{% extends "base.html" %}
-
-{% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/login.css') }}">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<style>
-    .dashboard-container {
-        padding: 40px;
-        background: #f8f9fa;
-        min-height: 100vh;
-    }
-
-    .dashboard-header {
-        text-align: center;
-        margin-bottom: 30px;
-        position: relative;
-    }
-
-    .owner-info,
-    .form-section,
-    .pg-item,
-    .student-item {
-        background: #fff;
-        border-radius: 16px;
-        border: 1px solid #e6e9ec;
-        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.06);
-    }
-
-    .owner-info {
-        max-width: 760px;
-        margin: 0 auto 24px;
-        padding: 24px;
-    }
-
-    .owner-info p {
-        margin: 10px 0;
-    }
-
-    .owner-profile-form {
-        margin-top: 12px;
-    }
-
-    .owner-profile-form .form-grid {
-        margin-top: 10px;
-    }
-
-    .owner-profile-form label {
-        display: block;
-        margin-bottom: 4px;
-        font-weight: 600;
-        color: #2c3e50;
-    }
-
-    .owner-profile-form input {
-        width: 100%;
-        padding: 10px 12px;
-        border-radius: 10px;
-        border: 1px solid #d8dde3;
-        font-size: 14px;
-    }
-
-    .notification-hub {
-        max-width: 980px;
-        margin: 0 auto 18px;
-        display: flex;
-        justify-content: flex-end;
-        position: relative;
-    }
-
-    .notification-toggle {
-        position: relative;
-        border: none;
-        width: 44px;
-        height: 44px;
-        border-radius: 50%;
-        background: #2980b9;
-        color: #fff;
-        font-size: 20px;
-        cursor: pointer;
-        box-shadow: 0 8px 18px rgba(41, 128, 185, 0.35);
-    }
-
-    .notification-badge {
-        position: absolute;
-        top: -6px;
-        right: -6px;
-        min-width: 20px;
-        height: 20px;
-        border-radius: 999px;
-        background: #e74c3c;
-        color: #fff;
-        font-size: 11px;
-        font-weight: 700;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        padding: 0 6px;
-        border: 2px solid #fff;
-    }
-
-    .notification-panel {
-        position: absolute;
-        top: 54px;
-        right: 0;
-        width: min(520px, calc(100vw - 40px));
-        max-height: 70vh;
-        overflow-y: auto;
-        background: #fff;
-        border: 1px solid #dfe4ea;
-        border-radius: 14px;
-        box-shadow: 0 16px 36px rgba(0, 0, 0, 0.15);
-        padding: 14px;
-        z-index: 20;
-    }
-
-    .notification-panel.hidden {
-        display: none;
-    }
-
-    .notification-panel h3 {
-        margin: 0 0 10px;
-        font-size: 18px;
-    }
-
-    .notification-item {
-        border: 1px solid #e5e8ee;
-        border-radius: 12px;
-        padding: 12px;
-        background: #fbfcfe;
-        margin-bottom: 10px;
-    }
-
-    .notification-item p {
-        margin: 6px 0;
-    }
-
-    .type-chip {
-        display: inline-block;
-        border-radius: 999px;
-        padding: 2px 8px;
-        font-size: 11px;
-        font-weight: 700;
-        color: #fff;
-        background: #7f8c8d;
-    }
-
-    .type-chip.feedback {
-        background: #8e44ad;
-    }
-
-    .type-chip.complaint {
-        background: #e67e22;
-    }
-
-    .notification-form {
-        margin-top: 10px;
-        padding-top: 10px;
-        border-top: 1px dashed #dfe4ea;
-    }
-
-    .notification-form select,
-    .notification-form input {
-        width: 100%;
-        padding: 10px;
-        border-radius: 8px;
-        border: 1px solid #d8dde3;
-        margin-bottom: 8px;
-        font-size: 14px;
-    }
-
-    .status-chip {
-        display: inline-block;
-        border-radius: 999px;
-        padding: 2px 10px;
-        font-size: 12px;
-        font-weight: 600;
-        color: #fff;
-    }
-
-    .status-pending {
-        background: #7f8c8d;
-    }
-
-    .status-progress {
-        background: #f39c12;
-    }
-
-    .status-resolved {
-        background: #27ae60;
-    }
-
-    .form-section {
-        max-width: 760px;
-        margin: 0 auto;
-        padding: 24px;
-    }
-
-    .form-section h2 {
-        margin-top: 0;
-        text-align: center;
-    }
-
-    .form-grid {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 12px;
-    }
-
-    .form-grid .full {
-        grid-column: 1 / -1;
-    }
-
-    .form-section input,
-    .form-section select,
-    .form-section textarea {
-        width: 100%;
-        padding: 12px;
-        border-radius: 10px;
-        border: 1px solid #d8dde3;
-        font-size: 14px;
-    }
-
-    .form-section textarea {
-        resize: vertical;
-        min-height: 90px;
-    }
-
-    .button-group {
-        margin-top: 14px;
-        display: flex;
-        gap: 10px;
-        flex-wrap: wrap;
-    }
-
-    .button-group button,
-    .button-group a {
-        border: none;
-        border-radius: 24px;
-        padding: 10px 16px;
-        font-weight: 600;
-        cursor: pointer;
-        text-decoration: none;
-        color: #fff;
-        background: #2980b9;
-    }
-
-    .button-group a {
-        background: #7f8c8d;
-    }
-
-    .delete-account-btn-owner {
-        border: none;
-        border-radius: 24px;
-        padding: 10px 16px;
-        font-weight: 600;
-        cursor: pointer;
-        text-decoration: none;
-        color: #fff;
-        background: #c0392b;
-    }
-
-    .delete-account-btn-owner:hover {
-        background: #a93226;
-    }
-
-    .map-box {
-        border: 1px solid #e0e0e0;
-        border-radius: 10px;
-        padding: 10px;
-        background: #fafafa;
-    }
-
-    #ownerMap {
-        height: 220px;
-        margin-top: 8px;
-        border-radius: 8px;
-    }
-
-    .preview-grid {
-        margin-top: 10px;
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 8px;
-    }
-
-    .preview-grid img {
-        width: 100%;
-        height: 90px;
-        object-fit: cover;
-        border-radius: 8px;
-        border: 1px solid #ddd;
-    }
-
-    .pg-list-section {
-        max-width: 980px;
-        margin: 30px auto 0;
-    }
-
-    .pg-list-section h2 {
-        text-align: center;
-        margin-bottom: 20px;
-    }
-
-    .pg-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(440px, 1fr));
-        gap: 16px;
-        align-items: start;
-    }
-
-    .pg-item {
-        padding: 18px;
-        margin-bottom: 0;
-    }
-
-    .pg-image-collage {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 8px;
-        margin: 10px 0;
-    }
-
-    .pg-image-collage img {
-        width: 100%;
-        height: 90px;
-        object-fit: cover;
-        border-radius: 8px;
-        border: 1px solid #ddd;
-    }
-
-    .inline-actions {
-        display: flex;
-        gap: 8px;
-        margin-top: 10px;
-        flex-wrap: wrap;
-    }
-
-    .inline-actions form {
-        display: inline;
-    }
-
-    .inline-actions button,
-    .inline-actions a {
-        border: none;
-        border-radius: 20px;
-        padding: 8px 12px;
-        color: #fff;
-        text-decoration: none;
-        font-weight: 600;
-        cursor: pointer;
-    }
-
-    .btn-edit {
-        background: #27ae60;
-    }
-
-    .btn-delete,
-    .btn-remove {
-        background: #e74c3c;
-    }
-
-    .student-item {
-        margin-top: 10px;
-        padding: 12px;
-    }
-
-    .student-item p {
-        margin: 5px 0;
-    }
-
-    .student-item textarea {
-        width: 100%;
-        min-height: 70px;
-        margin-top: 8px;
-        border-radius: 8px;
-        border: 1px solid #ddd;
-        padding: 8px;
-    }
-
-    .student-id-preview {
-        margin-top: 8px;
-        width: min(240px, 100%);
-        height: auto;
-        border-radius: 8px;
-        border: 1px solid #ddd;
-    }
-
-    .message-history {
-        margin-top: 8px;
-        border: 1px solid #eee;
-        border-radius: 8px;
-        padding: 8px;
-        background: #fafafa;
-    }
-
-    @media (max-width: 900px) {
-        .dashboard-container {
-            padding: 18px;
-        }
-
-        .form-grid {
-            grid-template-columns: 1fr;
-        }
-
-        .preview-grid,
-        .pg-image-collage {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-
-        .pg-grid {
-            grid-template-columns: 1fr;
-        }
-    }
-</style>
-{% endblock %}
-
-{% block content %}
-<div class="dashboard-container" data-updates-token="{{ owner_updates_token or '' }}">
-    <div class="dashboard-header">
-        <h1>PG Owner Dashboard</h1>
-    </div>
-
-    <div class="owner-info">
-        <h2>Welcome Back</h2>
-        <p><strong>Email:</strong> {{ owner.email }}</p>
-
-        <form class="owner-profile-form" method="post" action="{{ url_for('update_owner_profile') }}">
-            <div class="form-grid">
-                <div>
-                    <label for="ownerName">Name</label>
-                    <input id="ownerName" name="ownerName" type="text" value="{{ owner.name }}" required>
-                </div>
-                <div>
-                    <label for="ownerContact">Contact</label>
-                    <input id="ownerContact" name="contact" type="text" maxlength="10" pattern="[0-9]{10}" value="{{ owner.contact or '' }}" required>
-                </div>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PG Buddy | PG Owner Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+</head>
+<body>
+{% set initials = ((owner.name or 'O').split(' ')[0][0] ~ ((owner.name or '').split(' ')[1][0] if (owner.name or '').split(' ')|length > 1 else ''))|upper %}
+<div class="db-shell" id="ownerShell"
+    data-initial-tab="{{ 'add-pg' if edit_pg else (active_tab or 'overview') }}">
+    <div class="db-overlay" id="dbOverlay"></div>
+    <aside class="db-sidebar" id="dbSidebar">
+        <div class="db-brand">
+            <div class="db-brand-icon">
+                <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 10.5L12 3l9 7.5"></path>
+                    <path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"></path>
+                </svg>
             </div>
-            <div class="button-group">
-                <button type="submit">Update Profile</button>
-                <a href="{{ url_for('logout') }}">Logout</a>
+            <div class="db-brand-name">PG Buddy</div>
+            <div class="db-brand-tagline">Owner Portal</div>
+        </div>
+
+        <nav class="db-nav">
+            <button type="button" class="db-nav-item active" data-tab="overview"><span class="nav-left"><span>🏠</span><span>Dashboard</span></span></button>
+            <button type="button" class="db-nav-item" data-tab="my-pgs"><span class="nav-left"><span>🏢</span><span>My PGs</span></span></button>
+            <button type="button" class="db-nav-item" data-tab="add-pg"><span class="nav-left"><span>➕</span><span>{% if edit_pg %}Edit PG{% else %}Add PG{% endif %}</span></span></button>
+            <a href="{{ url_for('owner_enrollment_requests') }}" class="db-nav-item">
+                <span class="nav-left"><span>📋</span><span>Enrollment Requests</span></span>
+                {% if pending_enrollments_count > 0 %}<span class="db-nav-badge">{{ pending_enrollments_count }}</span>{% endif %}
+            </a>
+            <button type="button" class="db-nav-item" data-tab="rents"><span class="nav-left"><span>💰</span><span>PG Rents</span></span></button>
+            <button type="button" class="db-nav-item" data-tab="messages">
+                <span class="nav-left"><span>💬</span><span>Messages</span></span>
+                {% if total_unread_badge > 0 %}<span class="db-nav-badge">{{ total_unread_badge }}</span>{% endif %}
+            </button>
+            <button type="button" class="db-nav-item" data-tab="feedback"><span class="nav-left"><span>⭐</span><span>Feedback</span></span></button>
+            <button type="button" class="db-nav-item" data-tab="complaints"><span class="nav-left"><span>⚠️</span><span>Complaints</span></span></button>
+            <button type="button" class="db-nav-item" data-tab="analytics"><span class="nav-left"><span>📊</span><span>Analytics</span></span></button>
+            <button type="button" class="db-nav-item" data-tab="profile"><span class="nav-left"><span>👤</span><span>Profile</span></span></button>
+            <button type="button" class="db-nav-item" data-tab="settings"><span class="nav-left"><span>⚙️</span><span>Settings</span></span></button>
+        </nav>
+
+        <div class="db-sidebar-footer">
+            <a href="{{ url_for('logout') }}" class="db-nav-item"><span class="nav-left"><span>🚪</span><span>Logout</span></span></a>
+        </div>
+    </aside>
+
+    <div class="db-main">
+        <header class="db-topbar">
+            <div class="db-topbar-left">
+                <button type="button" class="db-menu-btn" id="dbMenuBtn" aria-label="Menu">☰</button>
+                <span class="db-role-pill">PG Owner</span>
             </div>
-            <form method="post" action="{{ url_for('delete_owner_account') }}" onsubmit="return confirm('Are you sure you want to delete your account? This action cannot be undone.\n\nIMPORTANT: All students must be removed from your PGs first. Any inactive enrollments and associated data will also be deleted.');">
-                <div class="button-group">
-                    <button class="delete-account-btn-owner" type="submit">Delete Account</button>
-                </div>
-            </form>
-        </form>
-    </div>
-
-    <div class="notification-hub" id="notificationHub">
-        <button class="notification-toggle" id="notificationToggle" type="button" aria-label="Open notifications">
-            🔔
-            {% if notification_badge_count > 0 %}
-            <span class="notification-badge">{{ notification_badge_count }}</span>
-            {% endif %}
-        </button>
-        <a href="{{ url_for('owner_enrollment_requests') }}" class="notification-toggle" style="text-decoration: none; display: inline-flex; align-items: center; justify-content: center; margin-right: 10px;">
-            📋
-            {% if pending_enrollments_count > 0 %}
-            <span class="notification-badge">{{ pending_enrollments_count }}</span>
-            {% endif %}
-        </a>
-
-        <div class="notification-panel hidden" id="notificationPanel">
-            <h3>Notifications</h3>
-            {% if complaint_notifications %}
-                {% for notification in complaint_notifications %}
-                <div class="notification-item">
-                    <p>
-                        <span class="type-chip {% if notification.type|lower == 'feedback' %}feedback{% else %}complaint{% endif %}">
-                            {{ notification.type }}
-                        </span>
-                    </p>
-                    <p><strong>PG:</strong> {{ notification.owner_pg_name or 'Unknown PG' }}</p>
-                    <p><strong>From:</strong> {{ notification.student_name_masked }}</p>
-                    <p><strong>Message:</strong> {{ notification.message }}</p>
-
-                    {% if notification.type|lower == 'complaint' %}
-                    <p>
-                        <strong>Status:</strong>
-                        {% if notification.status == 'Resolved' %}
-                            <span class="status-chip status-resolved">Resolved</span>
-                        {% elif notification.status == 'In Progress' %}
-                            <span class="status-chip status-progress">In Progress</span>
-                        {% else %}
-                            <span class="status-chip status-pending">Pending</span>
-                        {% endif %}
-                    </p>
-                    {% if notification.owner_note %}
-                    <p><strong>Last Owner Note:</strong> {{ notification.owner_note }}</p>
+            <div class="db-topbar-right">
+                <a href="{{ url_for('owner_enrollment_requests') }}" class="db-icon-btn" title="Pending Enrollment Requests" style="text-decoration:none;">
+                    🔔
+                    {% if pending_enrollments_count + notification_badge_count > 0 %}
+                    <span class="db-notif-dot">{{ pending_enrollments_count + notification_badge_count }}</span>
                     {% endif %}
+                </a>
+                <button type="button" class="db-avatar" data-tab="profile" title="{{ owner.name }}">{{ initials }}</button>
+            </div>
+        </header>
 
-                    <form class="notification-form" method="post" action="{{ url_for('owner_update_complaint_status', complaint_id=notification.id) }}">
-                        <select name="status" required>
-                            <option value="Pending" {% if notification.status == 'Pending' %}selected{% endif %}>Pending</option>
-                            <option value="In Progress" {% if notification.status == 'In Progress' %}selected{% endif %}>In Progress</option>
-                            <option value="Resolved" {% if notification.status == 'Resolved' %}selected{% endif %}>Resolved</option>
-                        </select>
-                        <input type="text" name="owner_note" maxlength="300" placeholder="Optional note for student (e.g. under process, solved today)">
-                        <div class="inline-actions">
-                            <button class="btn-edit" type="submit">Update & Notify Student</button>
+        <main class="db-content">
+            {% with messages = get_flashed_messages(with_categories=True) %}
+                {% if messages %}
+                    {% for category, message in messages %}
+                        <div class="db-flash {{ 'success' if category == 'success' else 'error' }}">{{ message }}</div>
+                    {% endfor %}
+                {% endif %}
+            {% endwith %}
+
+            <!-- OVERVIEW TAB -->
+            <section class="db-section active" id="tab-overview">
+                <div class="db-welcome">
+                    <div>
+                        <h1>👋 Welcome, {{ owner.name }}!</h1>
+                        <p>Manage your PGs and connect with students.</p>
+                        <span class="db-welcome-chip">Grow Your Business with PG Buddy</span>
+                    </div>
+                    <div class="db-welcome-art" aria-hidden="true">🏢</div>
+                </div>
+
+                <div class="db-stats">
+                    <div class="db-stat-card sky">
+                        <div class="db-stat-icon">🏢</div>
+                        <div class="db-stat-label">Total PGs</div>
+                        <div class="db-stat-value">{{ owner_pgs|length }}</div>
+                    </div>
+                    <div class="db-stat-card mint">
+                        <div class="db-stat-icon">👥</div>
+                        <div class="db-stat-label">Total Inquiries</div>
+                        <div class="db-stat-value">{{ total_inquiries }}</div>
+                    </div>
+                    <div class="db-stat-card lavender">
+                        <div class="db-stat-icon">⭐</div>
+                        <div class="db-stat-label">Avg Rating</div>
+                        <div class="db-stat-value">{% if avg_rating is not none %}{{ avg_rating }} ★{% else %}—{% endif %}</div>
+                    </div>
+                    <div class="db-stat-card peach">
+                        <div class="db-stat-icon">📈</div>
+                        <div class="db-stat-label">This Month</div>
+                        <div class="db-stat-value">{{ monthly_inquiries }}</div>
+                    </div>
+                </div>
+
+                <div class="db-card">
+                    <div class="db-card-header">
+                        <h2>🏢 Your PGs</h2>
+                        <button type="button" class="db-link" data-tab="my-pgs">View All →</button>
+                    </div>
+                    {% if owner_pgs %}
+                        {% for pg in owner_pgs[:4] %}
+                        {% set occupied = pg.enrolled_students|length %}
+                        {% set total_seats = occupied + (pg.vacant_seats or 0) %}
+                        <div class="db-pg-row">
+                            {% if pg.image_urls %}
+                            <img class="db-pg-row-img" src="{{ pg.image_urls[0]|media_url }}" alt="{{ pg.name }}">
+                            {% else %}
+                            <div class="db-pg-row-img">🏠</div>
+                            {% endif %}
+                            <div class="db-pg-row-info">
+                                <h4>
+                                    {{ pg.name }}
+                                    <span class="db-badge {% if (pg.approval_status or 'Approved') == 'Approved' %}db-badge-active{% elif pg.approval_status == 'Rejected' %}db-badge-rejected{% else %}db-badge-pending{% endif %}">
+                                        {{ pg.approval_status or 'Approved' }}
+                                    </span>
+                                </h4>
+                                <div class="db-pg-meta">📍 {{ pg.area|title }}, {{ pg.city|title }} · {{ pg.rent|inr }}/month</div>
+                                <div class="db-pg-meta">Seats: {{ total_seats }} | Occupied: {{ occupied }} | Available: {{ pg.vacant_seats }}</div>
+                            </div>
+                            <div class="db-pg-row-actions">
+                                <a href="{{ url_for('owner_dashboard', edit_pg_id=pg.id) }}" class="db-btn db-btn-outline db-btn-sm">✏️ Edit</a>
+                                <a href="{{ url_for('pg_details', pg_id=pg.id) }}" class="db-btn db-btn-primary db-btn-sm">👁 View</a>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    {% else %}
+                        <div class="db-empty">
+                            <p>No PGs listed yet.</p>
+                            <button type="button" class="db-btn db-btn-primary" style="margin-top:10px;" data-tab="add-pg">+ Add Your First PG</button>
+                        </div>
+                    {% endif %}
+                </div>
+
+                <div class="db-two-col">
+                    <div class="db-card">
+                        <div class="db-card-header">
+                            <h3>💬 Recent Inquiries</h3>
+                            <a href="{{ url_for('owner_enrollment_requests') }}" class="db-link">See All →</a>
+                        </div>
+                        {% if recent_inquiries %}
+                            {% for req in recent_inquiries %}
+                            <div class="db-list-item" style="align-items:center; flex-wrap:wrap; gap:10px;">
+                                <span style="font-size:20px;">👤</span>
+                                <div style="flex:1; min-width:160px;">
+                                    <strong>{{ req.student_name }}</strong>
+                                    <span class="db-badge {% if req.status == 'Pending' %}db-badge-pending{% elif req.status == 'Approved' %}db-badge-active{% else %}db-badge-rejected{% endif %}">{{ req.status }}</span>
+                                    <div style="font-size:12.5px; color:var(--db-muted);">Interested in {{ req.pg_name }}</div>
+                                    <small>{{ req.requested_at }}</small>
+                                </div>
+                                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                                    <a href="{{ url_for('owner_enrollment_requests') }}" class="db-btn db-btn-outline db-btn-sm">👁 View</a>
+                                    {% if req.status == 'Pending' %}
+                                    <form method="post" action="{{ url_for('owner_approve_enrollment', request_id=req.id) }}" onsubmit="return confirm('Approve enrollment request from {{ req.student_name }}?');" style="margin:0;">
+                                        <button type="submit" class="db-btn db-btn-sm" style="background:#16a34a; color:#fff; border:1px solid #16a34a;">✓ Approve</button>
+                                    </form>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            {% endfor %}
+                        {% else %}
+                            <div class="db-empty" style="padding:16px 6px;">No student inquiries yet.</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="db-card">
+                        <div class="db-card-header"><h3>⚡ Quick Actions</h3></div>
+                        <div style="display:flex; flex-direction:column; gap:10px;">
+                            <button type="button" class="db-btn db-btn-primary db-btn-block" data-tab="add-pg">+ Add New PG</button>
+                            <button type="button" class="db-btn db-btn-outline db-btn-block" data-tab="messages">✉️ View Messages</button>
+                            <button type="button" class="db-btn db-btn-outline db-btn-block" data-tab="analytics">📊 Check Analytics</button>
+                            <a href="{{ url_for('owner_enrollment_requests') }}" class="db-btn db-btn-soft db-btn-block">📋 Enrollment Requests ({{ pending_enrollments_count }})</a>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- MY PGs TAB (with inline seat update + enrolled students) -->
+            <section class="db-section" id="tab-my-pgs">
+                <div class="db-card">
+                    <div class="db-card-header">
+                        <h2>My PG Listings ({{ owner_pgs|length }})</h2>
+                        <button type="button" class="db-btn db-btn-primary db-btn-sm" data-tab="add-pg">+ Add PG</button>
+                    </div>
+                    {% if owner_pgs %}
+                        {% for pg in owner_pgs %}
+                        {% set occupied = pg.enrolled_students|length %}
+                        {% set total_seats = occupied + (pg.vacant_seats or 0) %}
+                        <div style="border:1px solid var(--db-border); border-radius:14px; padding:16px; margin-bottom:16px; background:#fcfbff;">
+                            <div class="db-pg-row" style="border:none; padding:0; margin-bottom:10px; background:transparent;">
+                                {% if pg.image_urls %}
+                                <img class="db-pg-row-img" src="{{ pg.image_urls[0]|media_url }}" alt="{{ pg.name }}">
+                                {% else %}
+                                <div class="db-pg-row-img">🏠</div>
+                                {% endif %}
+                                <div class="db-pg-row-info">
+                                    <h4>{{ pg.name }} <span class="db-badge {% if (pg.approval_status or 'Approved') == 'Approved' %}db-badge-active{% elif pg.approval_status == 'Rejected' %}db-badge-rejected{% else %}db-badge-pending{% endif %}">{{ pg.approval_status or 'Approved' }}</span></h4>
+                                    <div class="db-pg-meta">📍 {{ pg.area|title }}, {{ pg.city|title }} · {{ pg.gender }} PG · {{ pg.rent|inr }}/month</div>
+                                    <div class="db-pg-meta">Total Seats: {{ total_seats }} · Occupied: {{ occupied }} · Available: {{ pg.vacant_seats }}</div>
+                                </div>
+                                <div class="db-pg-row-actions">
+                                    <a href="{{ url_for('owner_dashboard', edit_pg_id=pg.id) }}" class="db-btn db-btn-outline db-btn-sm">Edit</a>
+                                    <a href="{{ url_for('pg_details', pg_id=pg.id) }}" class="db-btn db-btn-primary db-btn-sm">View</a>
+                                    <form method="post" action="{{ url_for('owner_delete_pg', pg_id=pg.id) }}" onsubmit="return confirm('Delete this PG?');">
+                                        <button type="submit" class="db-btn db-btn-danger db-btn-sm">Delete</button>
+                                    </form>
+                                </div>
+                            </div>
+
+                            <form method="post" action="{{ url_for('owner_update_pg_seats', pg_id=pg.id) }}" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+                                <label style="font-size:12.5px; font-weight:600; color:var(--db-muted);">Available Seats:</label>
+                                <input type="number" name="vacant_seats" min="0" value="{{ pg.vacant_seats }}" class="db-input" style="width:90px; padding:6px 10px;">
+                                <button type="submit" class="db-btn db-btn-soft db-btn-sm">Update Seats</button>
+                            </form>
+
+                            {% if pg.enrolled_students %}
+                            <div style="border-top:1px solid var(--db-border); padding-top:10px;">
+                                <div style="font-size:13px; font-weight:600; margin-bottom:8px;">Enrolled Students ({{ pg.enrolled_students|length }})</div>
+                                {% for student in pg.enrolled_students %}
+                                <div style="background:#fff; border:1px solid var(--db-border); border-radius:10px; padding:12px; margin-bottom:8px;">
+                                    <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+                                        <div>
+                                            <strong>{{ student.student_name }}</strong> ({{ student.email }})<br>
+                                            <small style="color:var(--db-muted);">📞 {{ student.contact }} · {{ student.college }} · Parents: {{ student.parents_name }} ({{ student.parents_contact }})</small>
+                                        </div>
+                                        <form method="post" action="{{ url_for('owner_remove_student', enrollment_id=student.id) }}" onsubmit="return confirm('Remove this student from PG?');">
+                                            <button type="submit" class="db-btn db-btn-danger db-btn-sm">Remove</button>
+                                        </form>
+                                    </div>
+                                    <form method="post" action="{{ url_for('owner_send_message', enrollment_id=student.id) }}" style="display:flex; gap:8px; margin-top:8px;">
+                                        <input type="text" name="message" class="db-input" maxlength="500" placeholder="Send message to {{ student.student_name }}..." required>
+                                        <button type="submit" class="db-btn db-btn-primary db-btn-sm">Send</button>
+                                    </form>
+                                </div>
+                                {% endfor %}
+                            </div>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                    {% else %}
+                        <div class="db-empty">Add your first PG to start receiving student inquiries.</div>
+                    {% endif %}
+                </div>
+            </section>
+
+            <!-- ADD / EDIT PG TAB -->
+            <section class="db-section" id="tab-add-pg">
+                <div class="db-card">
+                    <div class="db-card-header">
+                        <h2>{% if edit_pg %}Edit PG: {{ edit_pg.name }}{% else %}Add New PG{% endif %}</h2>
+                        {% if edit_pg %}<a href="{{ url_for('owner_dashboard') }}" class="db-btn db-btn-soft db-btn-sm">Cancel Edit</a>{% endif %}
+                    </div>
+                    <form method="post" enctype="multipart/form-data" action="{% if edit_pg %}{{ url_for('owner_update_pg', pg_id=edit_pg.id) }}{% else %}{{ url_for('owner_create_pg') }}{% endif %}">
+                        <input type="hidden" name="existingImageUrls" value='{{ (edit_pg.image_urls if edit_pg else [])|tojson }}'>
+                        <div class="db-form-grid">
+                            <div class="db-field"><label>PG Name *</label><input class="db-input" name="pgName" value="{{ edit_pg.name if edit_pg else '' }}" required></div>
+                            <div class="db-field"><label>Area *</label><input class="db-input" name="pgArea" value="{{ edit_pg.area if edit_pg else '' }}" required></div>
+                            <div class="db-field"><label>City *</label><input class="db-input" name="pgCity" value="{{ edit_pg.city if edit_pg else '' }}" required></div>
+                            <div class="db-field"><label>Monthly Rent (₹) *</label><input class="db-input" name="pgRent" type="number" min="1" value="{{ edit_pg.rent if edit_pg else '' }}" required></div>
+                            <div class="db-field">
+                                <label>PG Type *</label>
+                                <select class="db-select" name="pgGender" required>
+                                    <option value="Male" {% if edit_pg and edit_pg.gender == 'Male' %}selected{% endif %}>Male</option>
+                                    <option value="Female" {% if edit_pg and edit_pg.gender == 'Female' %}selected{% endif %}>Female</option>
+                                </select>
+                            </div>
+                            <div class="db-field"><label>Vacant Seats *</label><input class="db-input" name="pgVacantSeats" type="number" min="0" value="{{ edit_pg.vacant_seats if edit_pg else '1' }}" required></div>
+                            <div class="db-field"><label>Warden Contact (10 digits) *</label><input class="db-input" name="pgWardenContact" maxlength="10" pattern="[0-9]{10}" value="{{ edit_pg.warden_contact if edit_pg else '' }}" required></div>
+                            <div class="db-field"><label>Owner Contact (10 digits) *</label><input class="db-input" name="pgOwnerContact" maxlength="10" pattern="[0-9]{10}" value="{{ edit_pg.owner_contact if edit_pg else (owner.contact or '') }}" required></div>
+                            <div class="db-field full"><label>Facilities</label><input class="db-input" name="pgFacilities" placeholder="WiFi, Food, Laundry, AC" value="{{ edit_pg.facilities if edit_pg else '' }}"></div>
+                            <div class="db-field"><label>Latitude</label><input class="db-input" id="pgLat" name="pgLat" value="{{ edit_pg.lat if edit_pg and edit_pg.lat is not none else '' }}"></div>
+                            <div class="db-field"><label>Longitude</label><input class="db-input" id="pgLng" name="pgLng" value="{{ edit_pg.lng if edit_pg and edit_pg.lng is not none else '' }}"></div>
+                            <div class="db-field full">
+                                <label>Pick PG Location on Map</label>
+                                <div id="ownerMap" style="height:240px; border-radius:12px; border:1px solid var(--db-border);"></div>
+                            </div>
+                            <div class="db-field full">
+                                <label>PG Images (up to 4, max 600 KB each — saved in MongoDB)</label>
+                                <input class="db-input" type="file" name="pgImages" accept="image/*" multiple>
+                                {% if edit_pg and edit_pg.image_urls %}
+                                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
+                                    {% for image in edit_pg.image_urls %}
+                                    <img src="{{ image|media_url }}" alt="PG Image" style="width:90px; height:64px; object-fit:cover; border-radius:8px;">
+                                    {% endfor %}
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div style="margin-top:16px;">
+                            <button type="submit" class="db-btn db-btn-primary">{% if edit_pg %}Update PG{% else %}Save PG{% endif %}</button>
                         </div>
                     </form>
-                    {% endif %}
-
-                    <p><small>{{ notification.created_at }}</small></p>
                 </div>
-                {% endfor %}
-            {% else %}
-            <p>No notifications yet.</p>
-            {% endif %}
-        </div>
-    </div>
+            </section>
 
-    <div class="form-section">
-        <h2>{% if edit_pg %}Edit PG{% else %}Add New PG{% endif %}</h2>
-
-        <form method="post" enctype="multipart/form-data" action="{% if edit_pg %}{{ url_for('owner_update_pg', pg_id=edit_pg.id) }}{% else %}{{ url_for('owner_create_pg') }}{% endif %}">
-            <input type="hidden" name="existingImageUrls" id="existingImageUrls" value="{{ (edit_pg.image_urls if edit_pg else []) | tojson }}">
-
-            <div class="form-grid">
-                <input name="pgName" type="text" class="full" placeholder="PG Name" value="{{ edit_pg.name if edit_pg else '' }}" required>
-                <input name="pgArea" type="text" placeholder="Area / Location" value="{{ edit_pg.area if edit_pg else '' }}" required>
-                <input name="pgCity" type="text" placeholder="City" value="{{ edit_pg.city if edit_pg else '' }}" required>
-                <input name="pgRent" type="number" placeholder="Monthly Rent" min="1" value="{{ edit_pg.rent if edit_pg else '' }}" required>
-                <input name="pgVacantSeats" type="number" placeholder="Vacant Seats" min="0" value="{{ edit_pg.vacant_seats if edit_pg else '' }}" required>
-
-                <select name="pgGender" required>
-                    <option value="" disabled {% if not edit_pg %}selected{% endif %}>Select PG Type</option>
-                    <option value="Male" {% if edit_pg and edit_pg.gender == 'Male' %}selected{% endif %}>Male</option>
-                    <option value="Female" {% if edit_pg and edit_pg.gender == 'Female' %}selected{% endif %}>Female</option>
-                </select>
-
-                <input name="pgWardenContact" type="text" maxlength="10" pattern="[0-9]{10}" placeholder="Warden Contact Number" value="{{ edit_pg.warden_contact if edit_pg else '' }}" required>
-                <input name="pgOwnerContact" type="text" maxlength="10" pattern="[0-9]{10}" placeholder="Owner Contact Number" value="{{ edit_pg.owner_contact if edit_pg else owner.contact or '' }}" required>
-
-                <textarea name="pgFacilities" class="full" placeholder="Facilities (WiFi, Food, Laundry, etc.)">{{ edit_pg.facilities if edit_pg else '' }}</textarea>
-
-                <div class="full map-box">
-                    <label><strong>Select Location on Map (optional)</strong></label>
-                    <div class="button-group" style="margin-top:8px;">
-                        <button type="button" onclick="setCurrentLocation()">Select Current Location</button>
+            <!-- PG RENTS & BUDGET TAB -->
+            <section class="db-section" id="tab-rents">
+                <div class="db-card">
+                    <div class="db-card-header" style="flex-wrap:wrap; gap:12px;">
+                        <div>
+                            <h2>PG Rents & Budget Manager</h2>
+                            <div style="font-size:13px; color:var(--db-muted);">Track student rent payments and manage monthly PG expenses.</div>
+                        </div>
+                        <form method="get" action="/owner/rents" style="display:flex; gap:8px; align-items:center;">
+                            <label for="rentMonthPicker" style="font-size:12.5px; font-weight:600; color:var(--db-muted);">Month:</label>
+                            <input id="rentMonthPicker" type="month" name="month" class="db-input" style="width:auto;" value="{{ rent_month }}">
+                            <button type="submit" class="db-btn db-btn-primary db-btn-sm">Load</button>
+                        </form>
                     </div>
-                    <p id="ownerLocationStatus"></p>
-                    <div id="ownerMap"></div>
-                    <input type="hidden" name="pgLat" id="pgLat" value="{{ edit_pg.lat if edit_pg and edit_pg.lat is not none else '' }}">
-                    <input type="hidden" name="pgLng" id="pgLng" value="{{ edit_pg.lng if edit_pg and edit_pg.lng is not none else '' }}">
+
+                    <div class="db-stats" style="margin-bottom:0;">
+                        <div class="db-stat purple">
+                            <div class="db-stat-icon">₹</div>
+                            <div class="db-stat-label">Expected Rent</div>
+                            <div class="db-stat-value">₹{{ budget_summary.expected_rent }}</div>
+                        </div>
+                        <div class="db-stat green">
+                            <div class="db-stat-icon">✓</div>
+                            <div class="db-stat-label">Collected ({{ budget_summary.paid_count }})</div>
+                            <div class="db-stat-value">₹{{ budget_summary.collected_rent }}</div>
+                        </div>
+                        <div class="db-stat orange">
+                            <div class="db-stat-icon">⏳</div>
+                            <div class="db-stat-label">Pending ({{ budget_summary.pending_count }})</div>
+                            <div class="db-stat-value">₹{{ budget_summary.pending_rent }}</div>
+                        </div>
+                        <div class="db-stat blue">
+                            <div class="db-stat-icon">📊</div>
+                            <div class="db-stat-label">Net Balance</div>
+                            <div class="db-stat-value" style="color:{% if budget_summary.net_balance >= 0 %}#166534{% else %}#dc2626{% endif %};">₹{{ budget_summary.net_balance }}</div>
+                        </div>
+                    </div>
                 </div>
 
-                <div class="full">
-                    <label for="pgImages"><strong>Add PG Images (optional, up to 4)</strong></label>
-                    <input id="pgImages" name="pgImages" type="file" accept="image/*" multiple>
-                    <div class="preview-grid" id="previewGrid">
-                        {% if edit_pg and edit_pg.image_urls %}
-                            {% for image in edit_pg.image_urls %}
-                            <img src="{{ image|media_url }}" alt="PG Image">
-                            {% endfor %}
+                <div class="db-card">
+                    <div class="db-card-header">
+                        <h3>Student Rent Status ({{ rent_month }})</h3>
+                    </div>
+                    {% if rent_rows %}
+                        <div class="db-table-wrap">
+                            <table class="db-table">
+                                <thead>
+                                    <tr>
+                                        <th>Student</th>
+                                        <th>PG</th>
+                                        <th>Rent</th>
+                                        <th>Enrolled</th>
+                                        <th>Next Reminder</th>
+                                        <th>Status</th>
+                                        <th>Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for row in rent_rows %}
+                                    <tr>
+                                        <td>
+                                            <strong>{{ row.student_name }}</strong>
+                                            {% if row.contact %}<div style="font-size:12px; color:var(--db-muted);">{{ row.contact }}</div>{% endif %}
+                                        </td>
+                                        <td>{{ row.pg_name }}</td>
+                                        <td><strong>₹{{ row.amount }}</strong></td>
+                                        <td>{{ row.enrolled_at[:10] }}</td>
+                                        <td>{{ row.next_due_date or '—' }}</td>
+                                        <td>
+                                            <span class="db-badge {% if row.status == 'Paid' %}db-badge-active{% else %}db-badge-pending{% endif %}">
+                                                {{ row.status }}
+                                            </span>
+                                            {% if row.paid_at %}<div style="font-size:11px; color:var(--db-muted);">{{ row.paid_at[:10] }}</div>{% endif %}
+                                            {% if row.receipt_image %}
+                                                <div style="margin-top:4px;"><a href="{{ row.receipt_image|media_url }}" target="_blank" rel="noopener" class="db-link" style="font-size:11.5px;">🧾 View Receipt</a></div>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            <form method="post" action="{{ url_for('owner_mark_rent') }}" style="margin:0;">
+                                                <input type="hidden" name="enrollment_id" value="{{ row.enrollment_id }}">
+                                                <input type="hidden" name="month" value="{{ rent_month }}">
+                                                {% if row.status == 'Paid' %}
+                                                    <input type="hidden" name="status" value="Pending">
+                                                    <button type="submit" class="db-btn db-btn-outline db-btn-sm">Mark Pending</button>
+                                                {% else %}
+                                                    <input type="hidden" name="status" value="Paid">
+                                                    <button type="submit" class="db-btn db-btn-sm" style="background:#16a34a; color:#fff; border:1px solid #16a34a;">✓ Mark Paid</button>
+                                                {% endif %}
+                                            </form>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% else %}
+                        <div class="db-empty">No enrolled students yet. Rent tracking starts automatically when students enroll.</div>
+                    {% endif %}
+                </div>
+
+                <div class="db-two-col">
+                    <div class="db-card">
+                        <div class="db-card-header"><h3>Add PG Expense</h3></div>
+                        {% if owner_pgs %}
+                        <form method="post" action="{{ url_for('owner_add_expense') }}">
+                            <div class="db-form-grid">
+                                <div class="db-field">
+                                    <label>PG *</label>
+                                    <select class="db-select" name="pg_id" required>
+                                        {% for pg in owner_pgs %}
+                                        <option value="{{ pg.id }}">{{ pg.name }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div class="db-field">
+                                    <label>Category *</label>
+                                    <select class="db-select" name="category" required>
+                                        <option>Electricity</option>
+                                        <option>Water</option>
+                                        <option>Maintenance</option>
+                                        <option>Staff / Maid</option>
+                                        <option>WiFi / Internet</option>
+                                        <option>Grocery / Mess</option>
+                                        <option>Other</option>
+                                    </select>
+                                </div>
+                                <div class="db-field full">
+                                    <label>Description *</label>
+                                    <input class="db-input" name="title" placeholder="e.g., Monthly electricity bill" required>
+                                </div>
+                                <div class="db-field">
+                                    <label>Amount (₹) *</label>
+                                    <input class="db-input" type="number" name="amount" min="1" required>
+                                </div>
+                                <div class="db-field">
+                                    <label>Date *</label>
+                                    <input class="db-input" type="date" name="expense_date" value="{{ rent_month }}-01" required>
+                                </div>
+                                <div class="db-field full" style="display:flex; flex-direction:column; gap:8px; margin-top:4px; padding:10px 12px; background:#f5f2ff; border-radius:10px; border:1px solid var(--db-border);">
+                                    <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:600; color:var(--db-text);">
+                                        <input type="checkbox" name="send_to_students" value="1" style="width:auto;">
+                                        📨 Send this bill to enrolled students in this PG (Electricity, Mess, etc.)
+                                    </label>
+                                    <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:12.5px; color:var(--db-muted); margin-left:22px;">
+                                        <input type="checkbox" name="split_equally" value="1" style="width:auto;">
+                                        Split amount equally among enrolled students
+                                    </label>
+                                </div>
+                            </div>
+                            <div style="margin-top:14px;">
+                                <button type="submit" class="db-btn db-btn-primary">+ Add Expense</button>
+                            </div>
+                        </form>
+                        {% else %}
+                            <div class="db-empty">Add a PG first to track budget expenses.</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="db-card">
+                        <div class="db-card-header">
+                            <h3>Budget Expenses ({{ rent_month }})</h3>
+                            <strong style="color:#dc2626;">Total: ₹{{ budget_summary.total_expenses }}</strong>
+                        </div>
+                        {% if pg_expenses %}
+                            <div class="db-table-wrap">
+                                <table class="db-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Expense</th>
+                                            <th>PG</th>
+                                            <th>Amount</th>
+                                            <th></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for exp in pg_expenses %}
+                                        <tr>
+                                            <td>
+                                                <strong>{{ exp.title }}</strong>
+                                                <div style="font-size:11.5px; color:var(--db-muted);">
+                                                    {{ exp.category }} · {{ exp.expense_date }}
+                                                    {% if exp.sent_to_students %}
+                                                        · <span style="color:#166534; font-weight:600;">✓ Sent ({{ exp.paid_bills_count }}/{{ exp.total_bills_count }} paid)</span>
+                                                    {% endif %}
+                                                </div>
+                                                {% if exp.student_bills %}
+                                                <div style="margin-top:6px; display:flex; flex-direction:column; gap:4px;">
+                                                    {% for sb in exp.student_bills %}
+                                                    <div style="font-size:11.5px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                                                        <span>{{ sb.student_name }}:</span>
+                                                        <span class="db-badge {% if sb.status == 'Paid' %}db-badge-active{% else %}db-badge-pending{% endif %}" style="font-size:10.5px; padding:2px 7px;">{{ sb.status }}</span>
+                                                        {% if sb.receipt_image %}
+                                                            <a href="{{ sb.receipt_image|media_url }}" target="_blank" rel="noopener" class="db-link" style="font-size:11px;">🧾 View Receipt</a>
+                                                        {% endif %}
+                                                    </div>
+                                                    {% endfor %}
+                                                </div>
+                                                {% endif %}
+                                            </td>
+                                            <td>{{ exp.pg_name }}</td>
+                                            <td><strong>₹{{ exp.amount }}</strong></td>
+                                            <td>
+                                                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                                                    {% if not exp.sent_to_students %}
+                                                    <form method="post" action="{{ url_for('owner_send_expense_bill', expense_id=exp.id) }}" style="margin:0;">
+                                                        <input type="hidden" name="month" value="{{ rent_month }}">
+                                                        <button type="submit" class="db-btn db-btn-outline db-btn-sm">📨 Send</button>
+                                                    </form>
+                                                    {% endif %}
+                                                    <form method="post" action="{{ url_for('owner_delete_expense', expense_id=exp.id) }}" onsubmit="return confirm('Remove this expense?');" style="margin:0;">
+                                                        <input type="hidden" name="month" value="{{ rent_month }}">
+                                                        <button type="submit" class="db-btn db-btn-danger db-btn-sm">Delete</button>
+                                                    </form>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        {% else %}
+                            <div class="db-empty">No expenses recorded for {{ rent_month }}.</div>
                         {% endif %}
                     </div>
                 </div>
-            </div>
+            </section>
 
-            <div class="button-group">
-                <button type="submit">{% if edit_pg %}Update PG{% else %}Save PG{% endif %}</button>
-                {% if edit_pg %}
-                <a href="{{ url_for('owner_dashboard') }}">Cancel Edit</a>
-                {% endif %}
-            </div>
-        </form>
-    </div>
-
-    <div class="pg-list-section">
-        <h2>My PGs</h2>
-        {% if not owner_pgs %}
-        <p style="text-align:center;">No PGs added yet. Add your first PG above.</p>
-        {% endif %}
-
-        <div class="pg-grid">
-        {% for pg in owner_pgs %}
-        <div class="pg-item">
-            <h3>{{ pg.name }}</h3>
-
-            {% if pg.image_urls %}
-            <div class="pg-image-collage">
-                {% for image in pg.image_urls %}
-                <img src="{{ image|media_url }}" alt="PG Image">
-                {% endfor %}
-            </div>
-            {% endif %}
-
-            <p><strong>Location:</strong> {{ pg.area|title }}, {{ pg.city|title }}</p>
-            <p><strong>Rent:</strong> {{ pg.rent|inr }}/month</p>
-            <p><strong>Type:</strong> {{ pg.gender }} PG</p>
-            <p><strong>Facilities:</strong> {{ pg.facilities or 'Not listed' }}</p>
-            <p><strong>Vacant Seats:</strong> {{ pg.vacant_seats }}</p>
-            <p><strong>Warden Contact:</strong> {{ pg.warden_contact or 'N/A' }}</p>
-            <p><strong>Owner Contact:</strong> {{ pg.owner_contact or 'N/A' }}</p>
-
-            {% if pg.lat is not none and pg.lng is not none %}
-            <p><strong>Coordinates:</strong> {{ pg.lat }}, {{ pg.lng }}</p>
-            {% endif %}
-
-            <div class="inline-actions">
-                <a class="btn-edit" href="{{ url_for('owner_dashboard', edit_pg_id=pg.id) }}">Edit</a>
-                <form method="post" action="{{ url_for('owner_delete_pg', pg_id=pg.id) }}" onsubmit="return confirm('Delete this PG?');">
-                    <button class="btn-delete" type="submit">Delete</button>
-                </form>
-            </div>
-
-            <h4 style="margin-top:16px;">Enrolled Students ({{ pg.enrolled_students|length }})</h4>
-            {% if not pg.enrolled_students %}
-            <p>No students enrolled yet.</p>
-            {% endif %}
-
-            {% for student in pg.enrolled_students %}
-            <div class="student-item">
-                <p><strong>{{ student.student_name }}</strong> ({{ student.email }})</p>
-                <p><strong>Contact:</strong> {{ student.contact }} | <strong>College:</strong> {{ student.college }}</p>
-                <p><strong>College ID:</strong> {{ student.college_id or 'N/A' }}</p>
-                <p><strong>Parents:</strong> {{ student.parents_name }} ({{ student.parents_contact }})</p>
-                <p><strong>Address:</strong> {{ student.address }}</p>
-                <p><strong>Enrolled At:</strong> {{ student.enrolled_at }}</p>
-
-                {% if student.college_id_image %}
-                <p><strong>ID Proof:</strong> <a href="{{ student.college_id_image|media_url }}" target="_blank" rel="noopener">View Uploaded ID</a></p>
-                <img class="student-id-preview" src="{{ student.college_id_image|media_url }}" alt="College ID for {{ student.student_name }}">
-                {% endif %}
-
-                <div class="message-history">
-                    <p><strong>Owner Messages:</strong></p>
-                    {% if student.owner_messages %}
-                    <ul>
-                        {% for msg in student.owner_messages %}
-                        <li>{{ msg.text }} {% if msg.sent_at %}<small>({{ msg.sent_at }})</small>{% endif %}</li>
+            <!-- MESSAGES TAB -->
+            <section class="db-section" id="tab-messages">
+                <div class="db-card">
+                    <div class="db-card-header"><h2>Messages from Admin</h2></div>
+                    {% if direct_messages %}
+                        {% for msg in direct_messages %}
+                        <div class="db-list-item">
+                            <span>{% if msg.is_announcement %}📢{% else %}📩{% endif %}</span>
+                            <div>
+                                <strong>{{ msg.subject or 'Admin Message' }}</strong>
+                                <p style="font-size:13.5px; margin-top:2px;">{{ msg.body }}</p>
+                                <small>{{ msg.created_at }}</small>
+                            </div>
+                        </div>
                         {% endfor %}
-                    </ul>
                     {% else %}
-                    <p>No messages yet.</p>
+                        <div class="db-empty">No messages from Admin yet.</div>
                     {% endif %}
                 </div>
-
-                <form method="post" action="{{ url_for('owner_send_message', enrollment_id=student.id) }}">
-                    <textarea name="message" maxlength="500" placeholder="Type a message for this student"></textarea>
-                    <div class="inline-actions">
-                        <button class="btn-edit" type="submit">Send Message</button>
+                <div class="db-card">
+                    <div class="db-card-header">
+                        <h2>Student Inquiries</h2>
+                        <a href="{{ url_for('owner_enrollment_requests') }}" class="db-btn db-btn-primary db-btn-sm">Manage Requests</a>
                     </div>
-                </form>
+                    {% if recent_inquiries %}
+                        {% for req in recent_inquiries %}
+                        <div class="db-list-item">
+                            <span>👤</span>
+                            <div>
+                                <strong>{{ req.student_name }}</strong> ({{ req.email }} · {{ req.contact }})
+                                <div style="font-size:13px;">PG: {{ req.pg_name }} · Status: {{ req.status }}</div>
+                                <small>{{ req.requested_at }}</small>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    {% else %}
+                        <div class="db-empty">No inquiries yet.</div>
+                    {% endif %}
+                </div>
+            </section>
 
-                <form method="post" action="{{ url_for('owner_remove_student', enrollment_id=student.id) }}" onsubmit="return confirm('Remove this student from PG enrollment?');">
-                    <div class="inline-actions">
-                        <button class="btn-remove" type="submit">Remove Student</button>
+            <!-- FEEDBACK TAB -->
+            <section class="db-section" id="tab-feedback">
+                <div class="db-card">
+                    <div class="db-card-header"><h2>Student Feedback</h2></div>
+                    {% set feedbacks = complaint_notifications | selectattr('type', 'equalto', 'Feedback') | list %}
+                    {% if feedbacks %}
+                        {% for item in feedbacks %}
+                        <div class="db-list-item">
+                            <span>⭐</span>
+                            <div>
+                                <strong>{{ item.owner_pg_name }}</strong> — {{ item.student_name_masked }}
+                                <p style="font-size:13.5px;">{{ item.message }}</p>
+                                <small>{{ item.created_at }}</small>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    {% else %}
+                        <div class="db-empty">No student feedback received yet.</div>
+                    {% endif %}
+                </div>
+            </section>
+
+            <!-- COMPLAINTS TAB -->
+            <section class="db-section" id="tab-complaints">
+                <div class="db-card">
+                    <div class="db-card-header"><h2>Complaints Management</h2></div>
+                    {% set only_complaints = complaint_notifications | selectattr('type', 'equalto', 'Complaint') | list %}
+                    {% if only_complaints %}
+                        {% for item in only_complaints %}
+                        <div style="border:1px solid var(--db-border); border-radius:12px; padding:14px; margin-bottom:12px; background:#fcfbff;">
+                            <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+                                <strong>{{ item.owner_pg_name }} — {{ item.student_name_masked }}</strong>
+                                <span class="db-badge {% if item.status == 'Resolved' %}db-badge-active{% elif item.status == 'In Progress' %}db-badge-purple{% else %}db-badge-pending{% endif %}">{{ item.status }}</span>
+                            </div>
+                            <p style="font-size:13.5px; margin:6px 0;">{{ item.message }}</p>
+                            <form method="post" action="{{ url_for('owner_update_complaint_status', complaint_id=item.id) }}" style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
+                                <select name="status" class="db-select" style="width:150px;">
+                                    <option value="Pending" {% if item.status == 'Pending' %}selected{% endif %}>Pending</option>
+                                    <option value="In Progress" {% if item.status == 'In Progress' %}selected{% endif %}>In Progress</option>
+                                    <option value="Resolved" {% if item.status == 'Resolved' %}selected{% endif %}>Resolved</option>
+                                </select>
+                                <input type="text" name="owner_note" class="db-input" style="flex:1; min-width:180px;" placeholder="Note for student..." value="{{ item.owner_note or '' }}">
+                                <button type="submit" class="db-btn db-btn-primary db-btn-sm">Update</button>
+                            </form>
+                        </div>
+                        {% endfor %}
+                    {% else %}
+                        <div class="db-empty">No complaints submitted for your PGs.</div>
+                    {% endif %}
+                </div>
+            </section>
+
+            <!-- ANALYTICS TAB -->
+            <section class="db-section" id="tab-analytics">
+                <div class="db-two-col" style="margin-top:0;">
+                    <div class="db-card">
+                        <div class="db-card-header"><h3>Seat Occupancy by PG</h3></div>
+                        {% if owner_pgs %}
+                        <canvas id="seatChart" height="220"></canvas>
+                        {% else %}
+                        <div class="db-empty">Add a PG to see occupancy analytics.</div>
+                        {% endif %}
                     </div>
-                </form>
-            </div>
-            {% endfor %}
-        </div>
-        {% endfor %}
-        </div>
+                    <div class="db-card">
+                        <div class="db-card-header"><h3>Summary Metrics</h3></div>
+                        <div class="db-list-item"><span>🏢</span><div>Total PGs: <strong>{{ owner_pgs|length }}</strong></div></div>
+                        <div class="db-list-item"><span>🛏️</span><div>Total Occupied Seats: <strong>{{ total_occupied_seats }}</strong></div></div>
+                        <div class="db-list-item"><span>✅</span><div>Total Available Seats: <strong>{{ total_available_seats }}</strong></div></div>
+                        <div class="db-list-item"><span>👥</span><div>Total Student Inquiries: <strong>{{ total_inquiries }}</strong></div></div>
+                    </div>
+                </div>
+            </section>
 
-        {% if direct_messages %}
-        <div style="margin-top:24px; background:#fff; border-radius:14px; padding:18px; border:1px solid #e2e8f0;">
-            <h3 style="color:#2980b9; margin-bottom:10px;">Messages from Admin</h3>
-            {% for msg in direct_messages %}
-            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:10px 12px; margin-bottom:8px;">
-                <div style="font-weight:600; font-size:13px;">{% if msg.is_announcement %}📢 {% endif %}{{ msg.subject or 'Admin Message' }}</div>
-                <p style="font-size:13px; margin:4px 0;">{{ msg.body }}</p>
-                <small style="color:#64748b;">{{ msg.created_at }}</small>
-            </div>
-            {% endfor %}
-        </div>
-        {% endif %}
+            <!-- PROFILE TAB -->
+            <section class="db-section" id="tab-profile">
+                <div class="db-card">
+                    <div class="db-card-header"><h2>Owner Profile</h2></div>
+                    <form method="post" action="{{ url_for('update_owner_profile') }}">
+                        <div class="db-form-grid">
+                            <div class="db-field"><label>Full Name</label><input class="db-input" name="ownerName" value="{{ owner.name }}" required></div>
+                            <div class="db-field"><label>Email Address</label><input class="db-input" value="{{ owner.email }}" disabled></div>
+                            <div class="db-field"><label>Mobile Number</label><input class="db-input" name="contact" maxlength="10" pattern="[0-9]{10}" value="{{ owner.contact or '' }}" required></div>
+                        </div>
+                        <div style="margin-top:16px;"><button type="submit" class="db-btn db-btn-primary">Save Profile</button></div>
+                    </form>
+                </div>
+            </section>
+
+            <!-- SETTINGS TAB -->
+            <section class="db-section" id="tab-settings">
+                <div class="db-card">
+                    <div class="db-card-header"><h2>Account Settings</h2></div>
+                    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                        <a href="{{ url_for('forgot_password') }}" class="db-btn db-btn-outline">Reset Password</a>
+                        <a href="{{ url_for('logout') }}" class="db-btn db-btn-soft">Logout</a>
+                        <form method="post" action="{{ url_for('delete_owner_account') }}" onsubmit="return confirm('Permanently delete your owner account and all your PGs?');">
+                            <button type="submit" class="db-btn db-btn-danger">Delete Account</button>
+                        </form>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <footer class="db-footer">© 2026 PG Buddy. All rights reserved. | Manage • Connect • Grow</footer>
     </div>
 </div>
-{% endblock %}
 
-{% block extra_js %}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script type="application/json" id="ownerChartLabels">{{ owner_pgs | map(attribute='name') | list | tojson }}</script>
+<script type="application/json" id="ownerChartOccupied">[{% for pg in owner_pgs %}{{ pg.enrolled_students|length }}{% if not loop.last %},{% endif %}{% endfor %}]</script>
+<script type="application/json" id="ownerChartVacant">[{% for pg in owner_pgs %}{{ pg.vacant_seats or 0 }}{% if not loop.last %},{% endif %}{% endfor %}]</script>
 <script>
-const MAX_FILES = 4;
-let ownerMap = null;
-let ownerMarker = null;
+(() => {
+    const sidebar = document.getElementById("dbSidebar");
+    const overlay = document.getElementById("dbOverlay");
+    const menuBtn = document.getElementById("dbMenuBtn");
+    let mapInitialized = false;
+    let ownerMap = null;
+    let ownerMarker = null;
 
-function setOwnerLocationStatus(message, isError = false) {
-    const el = document.getElementById("ownerLocationStatus");
-    if (!el) return;
-    el.textContent = message || "";
-    el.style.color = isError ? "#e74c3c" : "#555";
-}
-
-const LOCATION_FALLBACK_SOURCES = [
-    {
-        url: "https://ipapi.co/json/",
-        parse: function (data) {
-            return { lat: Number(data.latitude), lng: Number(data.longitude) };
-        },
-    },
-    {
-        url: "https://ipwho.is/?output=json",
-        parse: function (data) {
-            return { lat: Number(data.latitude), lng: Number(data.longitude) };
-        },
-    },
-    {
-        url: "https://get.geojs.io/v1/ip/geo.json",
-        parse: function (data) {
-            return { lat: Number(data.latitude), lng: Number(data.longitude) };
-        },
-    },
-];
-
-function getGeolocationErrorMessage(error) {
-    if (!error) {
-        return "Could not fetch current location.";
-    }
-
-    switch (error.code) {
-        case error.PERMISSION_DENIED:
-            return "Location permission was blocked by the browser.";
-        case error.POSITION_UNAVAILABLE:
-            return "Your device could not determine the current location.";
-        case error.TIMEOUT:
-            return "Fetching the current location timed out.";
-        default:
-            return error.message ? `Could not fetch current location: ${error.message}` : "Could not fetch current location.";
-    }
-}
-
-async function fetchApproximateLocation() {
-    let lastError = null;
-
-    for (const source of LOCATION_FALLBACK_SOURCES) {
-        try {
-            const response = await fetch(source.url, { cache: "no-store" });
-            if (!response.ok) {
-                throw new Error(`Location lookup failed with status ${response.status}.`);
+    function initMap() {
+        const el = document.getElementById("ownerMap");
+        if (!el || typeof L === "undefined") return;
+        const latInput = document.getElementById("pgLat");
+        const lngInput = document.getElementById("pgLng");
+        const startLat = Number(latInput.value) || 21.1458;
+        const startLng = Number(lngInput.value) || 79.0882;
+        if (!mapInitialized) {
+            ownerMap = L.map(el).setView([startLat, startLng], latInput.value ? 15 : 12);
+            L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(ownerMap);
+            if (latInput.value && lngInput.value) {
+                ownerMarker = L.marker([startLat, startLng]).addTo(ownerMap);
             }
-
-            const data = await response.json();
-            const location = source.parse(data);
-
-            if (Number.isFinite(location.lat) && Number.isFinite(location.lng)) {
-                return location;
-            }
-
-            throw new Error("Location lookup returned invalid coordinates.");
-        } catch (error) {
-            lastError = error;
-        }
-    }
-
-    throw lastError || new Error("Unable to determine an approximate location.");
-}
-
-function setMapSelection(lat, lng, zoom = 15) {
-    const latInput = document.getElementById("pgLat");
-    const lngInput = document.getElementById("pgLng");
-    if (!latInput || !lngInput) return;
-
-    latInput.value = Number(lat).toFixed(6);
-    lngInput.value = Number(lng).toFixed(6);
-
-    if (ownerMap) {
-        ownerMap.setView([lat, lng], zoom);
-        if (ownerMarker) {
-            ownerMarker.setLatLng([lat, lng]);
-        } else {
-            ownerMarker = L.marker([lat, lng]).addTo(ownerMap);
-        }
-    }
-}
-
-function initOwnerMap() {
-    const mapEl = document.getElementById("ownerMap");
-    if (!mapEl || ownerMap) return;
-
-    ownerMap = L.map("ownerMap").setView([20.5937, 78.9629], 5);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19,
-    }).addTo(ownerMap);
-
-    ownerMap.on("click", function (event) {
-        setMapSelection(event.latlng.lat, event.latlng.lng, ownerMap.getZoom());
-        setOwnerLocationStatus(`Selected location: ${event.latlng.lat.toFixed(6)}, ${event.latlng.lng.toFixed(6)}`);
-    });
-
-    const initialLat = document.getElementById("pgLat").value;
-    const initialLng = document.getElementById("pgLng").value;
-    if (initialLat && initialLng) {
-        setMapSelection(Number(initialLat), Number(initialLng), 15);
-    }
-}
-
-async function setCurrentLocation() {
-    initOwnerMap();
-    setOwnerLocationStatus("Fetching your current location...");
-
-    if (navigator.geolocation) {
-        try {
-            const position = await new Promise(function (resolve, reject) {
-                navigator.geolocation.getCurrentPosition(
-                    resolve,
-                    reject,
-                    { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
-                );
+            ownerMap.on("click", (e) => {
+                latInput.value = e.latlng.lat.toFixed(6);
+                lngInput.value = e.latlng.lng.toFixed(6);
+                if (ownerMarker) ownerMap.removeLayer(ownerMarker);
+                ownerMarker = L.marker([e.latlng.lat, e.latlng.lng]).addTo(ownerMap);
             });
-
-            const lat = position.coords.latitude;
-            const lng = position.coords.longitude;
-            setMapSelection(lat, lng, 16);
-            setOwnerLocationStatus(`Current location selected: ${lat.toFixed(6)}, ${lng.toFixed(6)}`);
-            return;
-        } catch (error) {
-            try {
-                const fallback = await fetchApproximateLocation();
-                setMapSelection(fallback.lat, fallback.lng, 14);
-                setOwnerLocationStatus(`Location access was blocked. Using approximate network location: ${fallback.lat.toFixed(6)}, ${fallback.lng.toFixed(6)}.`);
-                return;
-            } catch (_fallbackError) {
-                const reason = getGeolocationErrorMessage(error);
-                setOwnerLocationStatus(`${reason} You can click on the map manually.`, true);
-                return;
-            }
+            mapInitialized = true;
         }
+        setTimeout(() => ownerMap.invalidateSize(), 120);
     }
 
-    try {
-        const fallback = await fetchApproximateLocation();
-        setMapSelection(fallback.lat, fallback.lng, 14);
-        setOwnerLocationStatus(`Browser geolocation is not available. Using approximate network location: ${fallback.lat.toFixed(6)}, ${fallback.lng.toFixed(6)}.`);
-    } catch (_error) {
-        setOwnerLocationStatus("Geolocation is not supported by your browser. You can click on the map manually.", true);
-    }
-}
-
-function bindImagePreview() {
-    const input = document.getElementById("pgImages");
-    const preview = document.getElementById("previewGrid");
-    if (!input || !preview) return;
-
-    input.addEventListener("change", function () {
-        const files = Array.from(input.files || []);
-        if (files.length > MAX_FILES) {
-            alert(`Please select up to ${MAX_FILES} images.`);
-            input.value = "";
-            return;
-        }
-
-        preview.innerHTML = "";
-        files.forEach((file) => {
-            const reader = new FileReader();
-            reader.onload = function (event) {
-                const img = document.createElement("img");
-                img.src = event.target.result;
-                img.alt = "Preview";
-                preview.appendChild(img);
-            };
-            reader.readAsDataURL(file);
+    let chartRendered = false;
+    function renderAnalytics() {
+        const ctx = document.getElementById("seatChart");
+        if (!ctx || chartRendered || typeof Chart === "undefined") return;
+        const labels = JSON.parse(document.getElementById("ownerChartLabels")?.textContent || "[]");
+        const occupied = JSON.parse(document.getElementById("ownerChartOccupied")?.textContent || "[]");
+        const vacant = JSON.parse(document.getElementById("ownerChartVacant")?.textContent || "[]");
+        new Chart(ctx, {
+            type: "bar",
+            data: {
+                labels,
+                datasets: [
+                    { label: "Occupied", data: occupied, backgroundColor: "#6025d6", borderRadius: 6 },
+                    { label: "Available", data: vacant, backgroundColor: "#16a34a", borderRadius: 6 },
+                ],
+            },
+            options: { responsive: true, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } },
         });
-    });
-}
-
-window.addEventListener("DOMContentLoaded", function () {
-    initOwnerMap();
-    bindImagePreview();
-
-    const toggle = document.getElementById("notificationToggle");
-    const panel = document.getElementById("notificationPanel");
-    const hub = document.getElementById("notificationHub");
-    if (toggle && panel && hub) {
-        toggle.addEventListener("click", function () {
-            panel.classList.toggle("hidden");
-        });
-
-        document.addEventListener("click", function (event) {
-            if (!hub.contains(event.target)) {
-                panel.classList.add("hidden");
-            }
-        });
+        chartRendered = true;
     }
 
-    const root = document.querySelector('.dashboard-container');
-    let baselineToken = root ? (root.dataset.updatesToken || '') : '';
-
-    const pollForUpdates = async () => {
-        try {
-            const response = await fetch('/api/owner/updates-token', { cache: 'no-store' });
-            if (!response.ok) return;
-            const data = await response.json();
-            const latest = (data && data.token) ? String(data.token) : '';
-            if (baselineToken && latest && latest !== baselineToken) {
-                window.location.reload();
-                return;
-            }
-            if (!baselineToken && latest) {
-                baselineToken = latest;
-            }
-        } catch (_error) {
-            // Ignore polling errors and try again in next cycle.
-        }
+    const tabUrls = {
+        overview: "/owner/dashboard",
+        "my-pgs": "/owner/pgs",
+        "add-pg": "/owner/add-pg",
+        rents: "/owner/rents",
+        messages: "/owner/messages",
+        feedback: "/owner/feedback",
+        complaints: "/owner/complaints",
+        analytics: "/owner/analytics",
+        profile: "/owner/profile",
+        settings: "/owner/settings",
     };
 
-    window.setInterval(pollForUpdates, 5000);
-});
+    function switchTab(tab, pushUrl = true) {
+        if (!tabUrls[tab]) tab = "overview";
+        document.querySelectorAll(".db-section").forEach(s => s.classList.remove("active"));
+        document.querySelectorAll(".db-nav-item[data-tab]").forEach(b => b.classList.remove("active"));
+        document.getElementById(`tab-${tab}`)?.classList.add("active");
+        document.querySelector(`.db-nav-item[data-tab="${tab}"]`)?.classList.add("active");
+        sidebar.classList.remove("open");
+        overlay.classList.remove("open");
+        if (tab === "add-pg") initMap();
+        if (tab === "analytics") renderAnalytics();
+        if (pushUrl && window.location.pathname !== tabUrls[tab]) {
+            const target = tab === "add-pg" && window.location.search.includes("edit_pg_id=")
+                ? `${tabUrls[tab]}${window.location.search}`
+                : tabUrls[tab];
+            window.history.pushState({ tab }, "", target);
+        }
+    }
+
+    document.querySelectorAll("[data-tab]").forEach(el => {
+        el.addEventListener("click", () => switchTab(el.dataset.tab));
+    });
+
+    window.addEventListener("popstate", () => {
+        const match = Object.entries(tabUrls).find(([, url]) => url === window.location.pathname);
+        switchTab(match ? match[0] : "overview", false);
+    });
+
+    menuBtn?.addEventListener("click", () => {
+        sidebar.classList.toggle("open");
+        overlay.classList.toggle("open");
+    });
+
+    overlay?.addEventListener("click", () => {
+        sidebar.classList.remove("open");
+        overlay.classList.remove("open");
+    });
+
+    const initialTab = document.getElementById("ownerShell")?.dataset.initialTab || "overview";
+    switchTab(initialTab, false);
+})();
 </script>
-{% endblock %}
+</body>
+</html>

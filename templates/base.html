@@ -1,3 +1,9 @@
+{% set _dashboard_linked_endpoints = [
+    'home', 'pg_details', 'complaints', 'resources', 'resource_details',
+    'emergency', 'hospital_details', 'hospital_info', 'student_friendly',
+    'student_help_details', 'owner_enrollment_requests'
+] %}
+{% set _use_dashboard_shell = g.user and g.user.role in ('Student', 'Owner') and request.endpoint in _dashboard_linked_endpoints %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -6,6 +12,9 @@
     <title>PG Buddy | {{ page_title or "Student PG Platform" }}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     {% block extra_css %}{% endblock %}
+    {% if _use_dashboard_shell %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+    {% endif %}
     <style>
         .flash-wrap {
             max-width: 1100px;
@@ -34,7 +43,7 @@
         }
 
         .inline-link {
-            color: #2980b9;
+            color: #6025d6;
             text-decoration: none;
         }
 
@@ -43,7 +52,83 @@
         }
     </style>
 </head>
-<body>
+<body class="{% if _use_dashboard_shell %}db-linked-body{% endif %}">
+{% if _use_dashboard_shell %}
+{% set _initials = ((g.user.name or 'U').split(' ')[0][0] ~ ((g.user.name or '').split(' ')[1][0] if (g.user.name or '').split(' ')|length > 1 else ''))|upper %}
+{% set _ep = request.endpoint %}
+<div class="db-shell">
+    <div class="db-overlay" id="dbOverlay"></div>
+    <aside class="db-sidebar" id="dbSidebar">
+        <div class="db-brand">
+            <div class="db-brand-icon">
+                <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 10.5L12 3l9 7.5"></path>
+                    <path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"></path>
+                </svg>
+            </div>
+            <div class="db-brand-name">PG Buddy</div>
+            <div class="db-brand-tagline">{% if g.user.role == 'Owner' %}Owner Portal{% else %}A Better Stay<br>For A Better Start.{% endif %}</div>
+        </div>
+
+        <nav class="db-nav">
+            {% if g.user.role == 'Owner' %}
+                <a href="{{ url_for('owner_dashboard') }}" class="db-nav-item"><span class="nav-left"><span>🏠</span><span>Dashboard</span></span></a>
+                <a href="/owner/pgs" class="db-nav-item"><span class="nav-left"><span>🏢</span><span>My PGs</span></span></a>
+                <a href="/owner/add-pg" class="db-nav-item"><span class="nav-left"><span>➕</span><span>Add PG</span></span></a>
+                <a href="{{ url_for('owner_enrollment_requests') }}" class="db-nav-item {% if _ep == 'owner_enrollment_requests' %}active{% endif %}"><span class="nav-left"><span>📋</span><span>Enrollment Requests</span></span></a>
+                <a href="/owner/rents" class="db-nav-item"><span class="nav-left"><span>💰</span><span>PG Rents</span></span></a>
+                <a href="/owner/messages" class="db-nav-item"><span class="nav-left"><span>💬</span><span>Messages</span></span></a>
+                <a href="/owner/feedback" class="db-nav-item"><span class="nav-left"><span>⭐</span><span>Feedback</span></span></a>
+                <a href="/owner/complaints" class="db-nav-item"><span class="nav-left"><span>⚠️</span><span>Complaints</span></span></a>
+                <a href="/owner/analytics" class="db-nav-item"><span class="nav-left"><span>📊</span><span>Analytics</span></span></a>
+                <a href="/owner/profile" class="db-nav-item"><span class="nav-left"><span>👤</span><span>Profile</span></span></a>
+                <a href="/owner/settings" class="db-nav-item"><span class="nav-left"><span>⚙️</span><span>Settings</span></span></a>
+            {% else %}
+                <a href="{{ url_for('profile') }}" class="db-nav-item"><span class="nav-left"><span>🏠</span><span>Dashboard</span></span></a>
+                <a href="{{ url_for('home') }}" class="db-nav-item {% if _ep in ('home', 'pg_details') %}active{% endif %}"><span class="nav-left"><span>🔍</span><span>Search PGs</span></span></a>
+                <a href="/student/enrolled" class="db-nav-item"><span class="nav-left"><span>🔖</span><span>My Enrolled PGs</span></span></a>
+                <a href="/student/messages" class="db-nav-item"><span class="nav-left"><span>💬</span><span>Messages</span></span></a>
+                <a href="{{ url_for('complaints') }}" class="db-nav-item {% if _ep == 'complaints' %}active{% endif %}"><span class="nav-left"><span>⚠️</span><span>Complaints</span></span></a>
+                <a href="{{ url_for('resources') }}" class="db-nav-item {% if _ep in ('resources', 'resource_details') %}active{% endif %}"><span class="nav-left"><span>📖</span><span>Resources</span></span></a>
+                <a href="{{ url_for('emergency') }}" class="db-nav-item {% if _ep in ('emergency', 'hospital_details', 'hospital_info') %}active{% endif %}"><span class="nav-left"><span>➕</span><span>Emergency Services</span></span></a>
+                <a href="/student/settings" class="db-nav-item"><span class="nav-left"><span>⚙️</span><span>Settings</span></span></a>
+                <a href="/student/profile" class="db-nav-item"><span class="nav-left"><span>👤</span><span>Profile</span></span></a>
+            {% endif %}
+        </nav>
+
+        <div class="db-sidebar-footer">
+            <a href="{{ url_for('logout') }}" class="db-nav-item"><span class="nav-left"><span>🚪</span><span>Logout</span></span></a>
+        </div>
+    </aside>
+
+    <div class="db-main">
+        <header class="db-topbar">
+            <div class="db-topbar-left">
+                <button type="button" class="db-menu-btn" id="dbMenuBtn" aria-label="Menu">☰</button>
+                {% if g.user.role == 'Owner' %}
+                    <span class="db-role-pill">PG Owner</span>
+                {% else %}
+                    <form class="db-search-pill" method="get" action="{{ url_for('home') }}">
+                        <span>🔍</span>
+                        <input type="text" name="q" value="{{ request.args.get('q', '') }}" placeholder="Search PGs near you...">
+                    </form>
+                {% endif %}
+            </div>
+            <div class="db-topbar-right">
+                <a href="{% if g.user.role == 'Owner' %}{{ url_for('owner_enrollment_requests') }}{% else %}/student/messages{% endif %}" class="db-icon-btn" title="Notifications" style="text-decoration:none;">🔔</a>
+                <a href="{% if g.user.role == 'Owner' %}/owner/profile{% else %}/student/profile{% endif %}" class="db-avatar" title="{{ g.user.name }}">{{ _initials }}</a>
+            </div>
+        </header>
+
+        <main class="db-content db-page-content">
+            {% with messages = get_flashed_messages(with_categories=True) %}
+                {% if messages %}
+                    {% for category, message in messages %}
+                        <div class="db-flash {{ 'success' if category == 'success' else 'error' }}">{{ message }}</div>
+                    {% endfor %}
+                {% endif %}
+            {% endwith %}
+{% else %}
 <header class="navbar">
     <div class="nav-logo">PG Buddy</div>
     <nav>
@@ -54,8 +139,10 @@
         {% if g.user %}
             {% if g.user.role == 'Admin' %}
                 <a href="{{ url_for('admin_dashboard') }}">Admin Dashboard</a>
+            {% elif g.user.role == 'Owner' %}
+                <a href="{{ url_for('owner_dashboard') }}">Dashboard</a>
             {% else %}
-                <a href="{{ url_for('profile') }}">Profile</a>
+                <a href="{{ url_for('profile') }}">Dashboard</a>
             {% endif %}
             <a href="{{ url_for('logout') }}">Logout</a>
         {% else %}
@@ -73,9 +160,33 @@
         </div>
     {% endif %}
 {% endwith %}
+{% endif %}
 
 {% block content %}{% endblock %}
 
+{% if _use_dashboard_shell %}
+        </main>
+
+        <footer class="db-footer">© 2026 PG Buddy. All rights reserved. | A Better Stay For A Better Start</footer>
+    </div>
+</div>
+
+<script>
+(() => {
+    const sidebar = document.getElementById("dbSidebar");
+    const overlay = document.getElementById("dbOverlay");
+    const menuBtn = document.getElementById("dbMenuBtn");
+    menuBtn?.addEventListener("click", () => {
+        sidebar.classList.toggle("open");
+        overlay.classList.toggle("open");
+    });
+    overlay?.addEventListener("click", () => {
+        sidebar.classList.remove("open");
+        overlay.classList.remove("open");
+    });
+})();
+</script>
+{% else %}
 <footer class="footer">
     <div class="footer-content">
         <div class="footer-section">
@@ -121,6 +232,7 @@
         <p>&copy; 2026 PG Buddy. All Rights Reserved.</p>
     </div>
 </footer>
+{% endif %}
 
 {% block extra_js %}{% endblock %}
 </body>

@@ -168,10 +168,24 @@
     </div>
 
     <div class="login-card">
+        {% if is_enrolled_here %}
+        <h2>✓ You are enrolled in this PG</h2>
+        <p style="margin:8px 0 12px; color:#463f6e;">
+            Enrolled on: <strong>{{ active_enrollment.enrolled_at }}</strong>
+            {% if next_rent_due_date %}
+            <br>Next rent reminder: <strong>{{ next_rent_due_date }}</strong> (sent to both you and the PG owner).
+            {% endif %}
+        </p>
+        <a href="/student/enrolled" class="btn btn-primary" style="display:inline-block; text-decoration:none;">← Back to My Enrolled PGs</a>
+        {% elif hide_enrollment_form %}
+        <h2>PG Details View</h2>
+        <p style="margin:8px 0 12px; color:#463f6e;">Viewing PG details and location only. The enrollment form is hidden for this view.</p>
+        <a href="/student/enrolled" class="btn btn-primary" style="display:inline-block; text-decoration:none;">← Back to My Enrolled PGs</a>
+        {% elif g.user.role != 'Student' %}
         <h2>Enroll Now</h2>
-        {% if g.user.role != 'Student' %}
         <p>Only students can enroll. You are logged in as {{ g.user.role }}.</p>
         {% else %}
+        <h2>Enroll Now</h2>
         <form method="post" id="enrollForm" enctype="multipart/form-data">
             <input type="text" name="studentName" placeholder="Full Name" value="{{ g.user.name }}" required>
             <input type="tel" name="contact" placeholder="Contact Number" maxlength="10" pattern="[0-9]{10}"
