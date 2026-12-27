@@ -16,3 +16,5 @@ services:
       - key: MONGO_URI
       - key: ADMIN_EMAIL
       - key: ADMIN_PASSWORD_HASH
+      - key: GOOGLE_CLIENT_ID
+      - key: GOOGLE_CLIENT_SECRET

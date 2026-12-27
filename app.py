@@ -5,6 +5,8 @@ import mimetypes
 import os
 import re
 import smtplib
+import urllib.parse
+import urllib.request
 import uuid
 from datetime import datetime
 from email.message import EmailMessage
@@ -1295,6 +1297,125 @@ def auth_login():
         return redirect(url_for("login"))
 
     # Role is ALWAYS retrieved from the database, never from the frontend
+    db_role = user.get("role", "Student")
+    session.clear()
+    session["user_id"] = user["id"]
+
+    if db_role == "Admin":
+        flash("Welcome to the PG Buddy Admin Dashboard.", "success")
+        return redirect(url_for("admin_dashboard"))
+    if db_role == "Owner":
+        return redirect(url_for("owner_dashboard"))
+    return redirect(url_for("profile"))
+
+
+@app.route("/auth/google")
+def auth_google():
+    client_id = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+    client_secret = os.environ.get("GOOGLE_CLIENT_SECRET", "").strip()
+    if not client_id or not client_secret:
+        flash("Google Sign-In is not configured yet. Please add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to .env.", "error")
+        return redirect(url_for("login"))
+
+    state = uuid.uuid4().hex
+    session["google_oauth_state"] = state
+    redirect_uri = os.environ.get("GOOGLE_REDIRECT_URI", "").strip() or url_for("auth_google_callback", _external=True)
+
+    params = urllib.parse.urlencode(
+        {
+            "client_id": client_id,
+            "redirect_uri": redirect_uri,
+            "response_type": "code",
+            "scope": "openid email profile",
+            "state": state,
+            "prompt": "select_account",
+        }
+    )
+    return redirect(f"https://accounts.google.com/o/oauth2/v2/auth?{params}")
+
+
+@app.route("/auth/google/callback")
+def auth_google_callback():
+    error = request.args.get("error")
+    if error:
+        flash("Google sign-in was cancelled or denied.", "error")
+        return redirect(url_for("login"))
+
+    state = request.args.get("state", "")
+    expected_state = session.pop("google_oauth_state", "")
+    if not state or not expected_state or state != expected_state:
+        flash("Invalid Google sign-in session. Please try again.", "error")
+        return redirect(url_for("login"))
+
+    code = request.args.get("code", "")
+    client_id = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+    client_secret = os.environ.get("GOOGLE_CLIENT_SECRET", "").strip()
+    redirect_uri = os.environ.get("GOOGLE_REDIRECT_URI", "").strip() or url_for("auth_google_callback", _external=True)
+
+    if not code or not client_id or not client_secret:
+        flash("Google sign-in could not be completed.", "error")
+        return redirect(url_for("login"))
+
+    try:
+        token_data = urllib.parse.urlencode(
+            {
+                "code": code,
+                "client_id": client_id,
+                "client_secret": client_secret,
+                "redirect_uri": redirect_uri,
+                "grant_type": "authorization_code",
+            }
+        ).encode("utf-8")
+        token_req = urllib.request.Request(
+            "https://oauth2.googleapis.com/token",
+            data=token_data,
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            method="POST",
+        )
+        with urllib.request.urlopen(token_req, timeout=15) as resp:
+            token_json = json.loads(resp.read().decode("utf-8"))
+        access_token = token_json.get("access_token")
+        if not access_token:
+            raise ValueError("Missing access token")
+
+        info_req = urllib.request.Request(
+            "https://openidconnect.googleapis.com/v1/userinfo",
+            headers={"Authorization": f"Bearer {access_token}"},
+        )
+        with urllib.request.urlopen(info_req, timeout=15) as resp:
+            userinfo = json.loads(resp.read().decode("utf-8"))
+    except Exception as exc:
+        print(f"[ERROR] Google OAuth error: {exc}")
+        flash("Failed to verify your Google account. Please try again.", "error")
+        return redirect(url_for("login"))
+
+    email = str(userinfo.get("email") or "").strip().lower()
+    email_verified = bool(userinfo.get("email_verified"))
+    name = str(userinfo.get("name") or email.split("@")[0] or "Google User").strip()
+
+    if not email or not email_verified:
+        flash("Your Google account email must be verified to sign in.", "error")
+        return redirect(url_for("login"))
+
+    db = get_db()
+    user = db.users.find_one({"email": email}, {"_id": 0})
+    if user is None:
+        user = create_user_document(
+            db,
+            role="Student",
+            name=name,
+            email=email,
+            password=uuid.uuid4().hex + uuid.uuid4().hex,
+            gender="Prefer not to say",
+            extra="",
+            contact="",
+        )
+        flash("Account created with Google! Please complete your profile details.", "success")
+
+    if user.get("is_blocked"):
+        flash("Your account has been blocked by the administrator.", "error")
+        return redirect(url_for("login"))
+
     db_role = user.get("role", "Student")
     session.clear()
     session["user_id"] = user["id"]
